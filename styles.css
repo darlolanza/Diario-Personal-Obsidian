@@ -808,3 +808,28 @@
 .dp-root .dp-writing .dp-actions {display:flex;gap:8px;flex-wrap:wrap}
 .dp-root .dp-writing .dp-actions button:first-child {flex:1}
 .dp-root .dp-writing h3 {font-family:Arial,sans-serif}
+
+/* Editorial typography: interface sans, journal content serif. */
+.dp-root, .dp-root.dp-serif {
+  --dp-font: Arial, "Helvetica Neue", system-ui, sans-serif;
+  --dp-reading: Georgia, "Noto Serif", "Times New Roman", serif;
+  font-family:var(--dp-font);
+}
+.dp-root :is(h1,h2,h3,h4,h5,h6,button,input,select,label,.dp-date,.dp-time,.dp-muted,.dp-kicker,.dp-card strong) {
+  font-family:var(--dp-font);
+}
+.dp-root .dp-page :is(h1,h2,h3,h4,h5,h6) {
+  font-family:var(--dp-font);
+  font-weight:700;
+  letter-spacing:-0.03em;
+  line-height:1.18;
+}
+.dp-root :is(.dp-prose,.dp-excerpt,.dp-compose-previous,.dp-report-preview,.dp-editor-area,textarea),
+.dp-root .dp-writing textarea,
+.dp-root .dp-entry .dp-prose {
+  font-family:var(--dp-reading);
+  line-height:1.6;
+  letter-spacing:normal;
+}
+.dp-root .dp-card .dp-excerpt {font-family:var(--dp-reading)}
+.dp-root .dp-prose :is(p,li,blockquote) {font-family:var(--dp-reading)}
