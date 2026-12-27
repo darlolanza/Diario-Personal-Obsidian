@@ -833,3 +833,11 @@
 }
 .dp-root .dp-card .dp-excerpt {font-family:var(--dp-reading)}
 .dp-root .dp-prose :is(p,li,blockquote) {font-family:var(--dp-reading)}
+
+/* Explorador personal: mantiene el diario y la navegación existentes. */
+.dp-root .dp-library-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin:12px 0 20px}
+.dp-root button.dp-library-tile {display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:7px;min-height:54px;height:auto;padding:10px;border:1px solid var(--background-modifier-border);border-radius:10px;white-space:normal;text-align:left}
+.dp-root button.dp-library-tile[aria-pressed="true"] {border-color:var(--interactive-accent);color:var(--text-accent)}
+.dp-root button.dp-library-tile .dp-muted {margin-left:auto}
+.dp-root .dp-nav {overflow-x:auto;min-width:0}
+.dp-root .dp-nav button {flex-shrink:0}
