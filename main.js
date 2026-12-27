@@ -1,57 +1,1564 @@
 // Diario Personal. Inspirado en Historia Clínica y HealthDeck (fjordor-dev, MIT).
-const {Plugin,ItemView,PluginSettingTab,Setting,Notice,TFile,TFolder,normalizePath,setIcon,MarkdownRenderer,Component,stringifyYaml}=require("obsidian");
-const VIEW="diario-personal-view";
-const defaults={root:"01_diario",subfolder:"01_personal",menu:true};
-function today(){const p=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+"-"+p.month+"-"+p.day;}
-function clock(){return new Intl.DateTimeFormat("es-AR",{timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date());}
-function validDate(s){return /^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s+"T00:00:00Z").toISOString().slice(0,10)===s;}
-function week(s){const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+4-(d.getUTCDay()||7));return Math.ceil(((d-new Date(Date.UTC(d.getUTCFullYear(),0,1)))/86400000+1)/7);}
-function dateShift(s,n){const d=new Date(s+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
-function monthShift(s,n){const d=new Date(s.slice(0,7)+"-01T00:00:00Z");d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,10);}
-function period(kind,day){if(kind==="Semana"){const d=new Date(day+"T00:00:00Z");const start=dateShift(day,-((d.getUTCDay()+6)%7));return [start,dateShift(start,6)];}if(kind==="Mes")return [day.slice(0,7)+"-01",dateShift(monthShift(day,1),-1)];return [day.slice(0,4)+"-01-01",day.slice(0,4)+"-12-31"];}
-function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-function energy(r){const v=r.fm.energia??r.fm.energy;return v!==null&&v!==undefined&&/^[1-5]$/.test(String(v))?Number(v):null;}
-function mood(r){return String(r.fm.estado_animo||r.fm.mood||"").trim();}
-function reportData(rows,from,to){if(!validDate(from)||!validDate(to)||from>to)throw Error("Intervalo no válido.");const ordered=rows.filter(r=>r.date>=from&&r.date<=to).sort((a,b)=>a.date.localeCompare(b.date));const moods=new Map();for(const r of ordered){const m=mood(r);if(m)moods.set(m,(moods.get(m)||0)+1);}return {ordered,days:new Set(ordered.map(r=>r.date)).size,moods:[...moods],energies:ordered.filter(r=>energy(r)!==null).map(r=>({date:r.date,value:energy(r)}))};}
-function reportFiles(rows,from,to){const d=reportData(rows,from,to);const title="Diario personal · "+from+" a "+to;const stats=["Días con entradas: "+d.days,"Archivos seleccionados: "+d.ordered.length];if(d.moods.length)stats.push("Estados de ánimo: "+d.moods.map(([k,v])=>k+" ("+v+")").join(", "));if(d.energies.length)stats.push("Energía media registrada: "+(d.energies.reduce((a,r)=>a+r.value,0)/d.energies.length).toFixed(1)+"/5");const markdown="# "+title+"\n\n"+stats.map(s=>"- "+s).join("\n")+"\n\n"+d.ordered.map(r=>"## "+r.date+"\n\n"+body(r.raw).trim()).join("\n\n")+"\n";const chart=d.energies.length?'<h2>Energía registrada</h2>'+d.energies.map(r=>'<div class="bar"><span>'+esc(r.date)+'</span><svg viewBox="0 0 100 10" role="img" aria-label="'+r.value+' de 5"><rect width="100" height="10" rx="2" fill="#e4e8ed"/><rect width="'+(r.value*20)+'" height="10" rx="2" fill="#287a62"/></svg><span>'+r.value+'/5</span></div>').join(""):"";const moodChart=d.moods.length?'<h2>Frecuencia de estados de ánimo</h2>'+d.moods.map(([k,v])=>'<div class="bar"><span>'+esc(k)+'</span><svg viewBox="0 0 100 10" role="img" aria-label="'+v+' registros"><rect width="100" height="10" rx="2" fill="#e4e8ed"/><rect width="'+(100*v/Math.max(...d.moods.map(x=>x[1])))+'" height="10" rx="2" fill="#466d9e"/></svg><span>'+v+'</span></div>').join(""):"";const html='<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;"><title>'+esc(title)+'</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:780px;margin:auto;padding:20px;color:#24313d;background:#fff}article{border-top:1px solid #d8dee4;padding:12px 0;break-inside:avoid}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.bar{display:grid;grid-template-columns:minmax(85px,1fr) 2fr 45px;gap:8px;align-items:center;margin:6px 0}.bar svg{width:100%;height:14px}h1,h2{line-height:1.25}@media print{article{break-inside:auto}}</style></head><body><h1>'+esc(title)+'</h1><ul>'+stats.map(s=>"<li>"+esc(s)+"</li>").join("")+'</ul>'+chart+moodChart+d.ordered.map(r=>'<article><h2>'+esc(r.date)+'</h2><pre>'+esc(body(r.raw).trim())+'</pre></article>').join("")+'</body></html>';return {markdown,html,stats};}
-function body(s){return s.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/,"");}
-function arr(v){return Array.isArray(v)?v.map(String):v?String(v).split(",").map(x=>x.trim()):[];}
-function safePart(s){return typeof s==="string"&&s.trim()&&!s.startsWith("/")&&s.split("/").every(x=>x&&x!=="."&&x!==".."&&!x.startsWith(".")&&!/[\\:*?"<>|]/.test(x));}
-function button(p,label,icon,fn,cls=""){const b=p.createEl("button",{cls,attr:{type:"button","aria-label":label,title:label}});if(icon)setIcon(b,icon);else b.setText(label);b.onclick=()=>Promise.resolve().then(fn).catch(e=>new Notice(e.message||String(e)));return b;}
-class DiaryView extends ItemView{
- constructor(leaf,plugin){super(leaf);this.plugin=plugin;this.section="Inicio";this.query="";this.from="";this.to="";this.mood="";this.tag="";this.category="";this.day=today();this.rows=[];this.ticket=0;this.dirty=false;this.saving=false;this.month=this.day.slice(0,7)+"-01";}
- getViewType(){return VIEW;} getDisplayText(){return "Diario Personal";} getIcon(){return "book-open";}
- async onOpen(){await this.reload();}
- async onClose(){this.ticket++;if(this.preview)this.preview.unload();this.clearEditorLayout();}
- async reload(){const ticket=++this.ticket;const root=this.plugin.folder();const files=this.app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(root+"/")&&validDate(f.basename));const rows=await Promise.all(files.map(async file=>{const raw=await this.app.vault.read(file);return {file,raw,date:file.basename,fm:this.app.metadataCache.getFileCache(file)?.frontmatter||{}};}));if(ticket!==this.ticket)return;this.rows=rows.sort((a,b)=>b.date.localeCompare(a.date)||a.file.path.localeCompare(b.file.path));this.render();}
- filtered(){const q=this.query.toLocaleLowerCase();return this.rows.filter(r=>(!q||r.raw.toLocaleLowerCase().includes(q)||r.file.path.toLocaleLowerCase().includes(q))&&(!this.from||r.date>=this.from)&&(!this.to||r.date<=this.to)&&(!this.mood||String(r.fm.estado_animo||r.fm.mood||"")===this.mood)&&(!this.tag||arr(r.fm.tags).includes(this.tag))&&(!this.category||String(r.fm.categoria||r.fm.category||"")===this.category));}
- leaveDraft(){if(this.saving)return false;if(this.dirty&&!window.confirm("¿Descartar los cambios sin guardar?"))return false;this.dirty=false;return true;} go(section){if(!this.leaveDraft())return;this.section=section;this.render();}
- clearEditorLayout(){if(this.editorCleanup){this.editorCleanup();this.editorCleanup=null;}this.contentEl.removeClass("dp-editing");this.contentEl.removeClass("dp-keyboard");this.contentEl.style.removeProperty("--dp-visible-height");}
- editorLayout(area){this.clearEditorLayout();const root=this.contentEl;root.addClass("dp-editing");const w=root.ownerDocument.defaultView;const vv=w.visualViewport;let frame=0;const mobile=()=>w.matchMedia("(max-width:768px), (hover:none) and (pointer:coarse)").matches;const update=()=>{if(!mobile()){root.removeClass("dp-keyboard");root.style.removeProperty("--dp-visible-height");return;}const active=root.ownerDocument.activeElement;const focused=!!active&&root.contains(active)&&active.matches("textarea,input:not([type=button]):not([type=checkbox]),select");root.toggleClass("dp-keyboard",focused);if(focused&&vv){const top=root.getBoundingClientRect().top;const visible=Math.floor(vv.offsetTop+vv.height-top);if(visible>0)root.style.setProperty("--dp-visible-height",visible+"px");else root.style.removeProperty("--dp-visible-height");}else root.style.removeProperty("--dp-visible-height");};const schedule=()=>{if(frame)w.cancelAnimationFrame(frame);frame=w.requestAnimationFrame(()=>{frame=0;update();});};root.addEventListener("focusin",schedule);root.addEventListener("focusout",schedule);w.addEventListener("resize",schedule);if(vv){vv.addEventListener("resize",schedule);vv.addEventListener("scroll",schedule);}this.editorCleanup=()=>{if(frame)w.cancelAnimationFrame(frame);root.removeEventListener("focusin",schedule);root.removeEventListener("focusout",schedule);w.removeEventListener("resize",schedule);if(vv){vv.removeEventListener("resize",schedule);vv.removeEventListener("scroll",schedule);}};area.addClass("dp-editor-area");update();}
- render(){this.clearEditorLayout();if(this.preview){this.preview.unload();this.preview=null;}const root=this.contentEl;root.empty();root.addClass("dp-root");const head=root.createDiv("dp-head");const title=head.createDiv();title.createEl("strong",{text:"Diario Personal"});title.createSpan({text:" v"+this.plugin.manifest.version,cls:"dp-muted"});title.createDiv({text:this.section,cls:"dp-muted"});button(head,"Mostrar u ocultar menú","menu",async()=>{if(!this.leaveDraft())return;this.plugin.settings.menu=!this.plugin.settings.menu;await this.plugin.saveSettings();this.render();});button(head,"Nueva entrada","plus",()=>this.compose(today()),"dp-add");if(this.plugin.settings.menu){const nav=root.createDiv("dp-nav");for(const [label,icon] of [["Inicio","home"],["Hoy","book-open"],["Historial","history"],["Calendario","calendar"],["Estadísticas","bar-chart-3"]]){const b=button(nav,label,icon,()=>this.go(label));b.toggleClass("is-active",label===this.section);b.setAttribute("aria-pressed",String(label===this.section));}}
- const main=root.createDiv("dp-main");this.main=main;
- if(this.section==="Inicio"){main.createEl("h3",{text:"Mi diario de hoy"});button(main,"Comenzar a escribir",null,()=>this.compose(today()));main.createEl("h3",{text:"Entradas recientes"});this.list(main,this.rows.slice(0,8));}
- if(this.section==="Hoy")this.showDay(main,today());
- if(this.section==="Historial"){const controls=main.createDiv("dp-filters");const search=controls.createEl("input",{attr:{type:"search",placeholder:"Buscar en el diario", "aria-label":"Buscar"}});search.value=this.query;const results=main.createDiv();const refresh=()=>{results.empty();this.list(results,this.filtered());};search.oninput=()=>{this.query=search.value;refresh();};for(const [key,label] of [["from","Desde"],["to","Hasta"]]){const l=controls.createEl("label",{text:label});const i=l.createEl("input",{attr:{type:"date"}});i.value=this[key];i.onchange=()=>{this[key]=i.value;refresh();};}
- for(const [key,label,values] of [["mood","Ánimo",this.rows.map(r=>String(r.fm.estado_animo||r.fm.mood||""))],["tag","Etiqueta",this.rows.flatMap(r=>arr(r.fm.tags))],["category","Categoría",this.rows.map(r=>String(r.fm.categoria||r.fm.category||""))]]){const s=controls.createEl("select",{attr:{"aria-label":label}});s.createEl("option",{text:label,value:""});for(const v of [...new Set(values.filter(Boolean))].sort())s.createEl("option",{text:v,value:v});s.value=this[key];s.onchange=()=>{this[key]=s.value;refresh();};}refresh();}
- if(this.section==="Calendario"){const controls=main.createDiv("dp-month");button(controls,"Mes anterior","chevron-left",()=>{this.month=monthShift(this.month,-1);this.render();});controls.createEl("strong",{text:new Intl.DateTimeFormat("es-AR",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(this.month+"T00:00:00Z"))});button(controls,"Mes siguiente","chevron-right",()=>{this.month=monthShift(this.month,1);this.render();});const grid=main.createDiv("dp-calendar");for(const x of ["L","M","X","J","V","S","D"])grid.createDiv({text:x,cls:"dp-muted"});const start=new Date(this.month+"T00:00:00Z");for(let i=0;i<(start.getUTCDay()+6)%7;i++)grid.createDiv();const recorded=new Set(this.rows.map(r=>r.date));for(let d=this.month;d<monthShift(this.month,1);d=dateShift(d,1)){const b=button(grid,d,null,()=>{this.day=d;this.render();},recorded.has(d)?"dp-recorded":"");b.setText(String(Number(d.slice(-2))));b.toggleClass("dp-selected",d===this.day);b.setAttribute("aria-pressed",String(d===this.day));}this.showDay(main,this.day);}
- if(this.section==="Estadísticas"){main.createEl("h3",{text:"Frecuencia de escritura"});main.createEl("p",{text:new Set(this.rows.map(r=>r.date)).size+" días registrados"});const counts={};for(const r of this.rows){const k=r.date.slice(0,7);counts[k]=(counts[k]||0)+1;}for(const [m,n] of Object.entries(counts))main.createEl("p",{text:m+" — "+n+" archivos"});main.createEl("h3",{text:"Estados de ánimo registrados"});const moods={};for(const r of this.rows){const m=String(r.fm.estado_animo||r.fm.mood||"");if(m)moods[m]=(moods[m]||0)+1;}if(!Object.keys(moods).length)main.createEl("p",{text:"Sin datos registrados."});for(const [m,n] of Object.entries(moods))main.createEl("p",{text:m+" — "+n});const energies=this.rows.map(energy).filter(v=>v!==null);if(energies.length)main.createEl("p",{text:"Energía media: "+(energies.reduce((a,b)=>a+b,0)/energies.length).toFixed(1)+"/5 ("+energies.length+" registros)"});button(main,"Recopilar y exportar",null,()=>this.report());}
- }
- report(){if(!this.leaveDraft())return;this.main.empty();const p=this.main;button(p,"Volver","arrow-left",()=>this.render());p.createEl("h3",{text:"Recopilación del diario"});const form=p.createDiv("dp-filters");const kind=form.createEl("select",{attr:{"aria-label":"Período"}});for(const k of ["Semana","Mes","Año","Personalizado"])kind.createEl("option",{text:k,value:k});const from=form.createEl("input",{attr:{type:"date","aria-label":"Desde"}}),to=form.createEl("input",{attr:{type:"date","aria-label":"Hasta"}});const setPeriod=()=>{if(kind.value!=="Personalizado"){[from.value,to.value]=period(kind.value,today());}};kind.onchange=setPeriod;setPeriod();const selection=p.createDiv("dp-selection");const preview=p.createDiv();const picked=new Set();const refresh=()=>{selection.empty();preview.empty();picked.clear();if(!validDate(from.value)||!validDate(to.value)||from.value>to.value)return;for(const r of this.rows.filter(r=>r.date>=from.value&&r.date<=to.value)){picked.add(r.file.path);const l=selection.createEl("label");const c=l.createEl("input",{attr:{type:"checkbox"}});c.checked=true;l.createSpan({text:r.date+" · "+String(r.fm.titulo||r.fm.title||"Entrada")});c.onchange=()=>{if(c.checked)picked.add(r.file.path);else picked.delete(r.file.path);preview.empty();};}};const reset=()=>{kind.value="Personalizado";refresh();};from.onchange=reset;to.onchange=reset;kind.onchange=()=>{setPeriod();refresh();};refresh();button(p,"Vista previa",null,()=>{preview.empty();const rows=this.rows.filter(r=>picked.has(r.file.path));const report=reportFiles(rows,from.value,to.value);preview.createEl("pre",{text:report.markdown,cls:"dp-report-preview"});for(const ext of ["md","html"])button(preview,"Guardar "+ext.toUpperCase(),null,async()=>{const fresh=await Promise.all(rows.map(async r=>({...r,raw:await this.app.vault.read(r.file)})));if(fresh.some((r,i)=>r.raw!==rows[i].raw))throw Error("Hay notas modificadas. Volvé a abrir el diario y generá una nueva vista previa.");const path=await this.plugin.saveReport(from.value,to.value,ext,ext==="md"?report.markdown:report.html);new Notice("Guardado: "+path);});});}
- list(parent,rows){if(!rows.length){parent.createEl("p",{text:"No hay entradas.",cls:"dp-muted"});return;}for(const r of rows){const card=parent.createEl("button",{cls:"dp-card",attr:{type:"button","aria-label":"Ver entrada del "+r.date}});card.createEl("strong",{text:r.date});card.createSpan({text:String(r.fm.titulo||r.fm.title||r.fm.sumario||body(r.raw).trim().slice(0,150)),cls:"dp-excerpt"});card.onclick=()=>this.read(r).catch(e=>new Notice(e.message||String(e)));}}
- showDay(parent,date){parent.createEl("h3",{text:date});button(parent,"Añadir texto",null,()=>this.compose(date));this.list(parent,this.rows.filter(r=>r.date===date));}
- async read(r){if(this.preview)this.preview.unload();this.main.empty();button(this.main,"Volver","arrow-left",()=>this.render());button(this.main,"Editar texto","edit",()=>this.edit(r));button(this.main,"Abrir nota original","file-text",()=>this.app.workspace.getLeaf(true).openFile(r.file));this.main.createEl("h3",{text:r.date});const raw=await this.app.vault.read(r.file);this.preview=new Component();this.preview.load();await MarkdownRenderer.render(this.app,body(raw),this.main.createDiv("markdown-rendered"),r.file.path,this.preview);}
- async edit(r){if(!this.leaveDraft())return;const original=await this.app.vault.read(r.file);const content=body(original);const prefix=original.slice(0,original.length-content.length);if(this.preview){this.preview.unload();this.preview=null;}this.main.empty();const p=this.main;p.createEl("h3",{text:"Editar "+r.date});const area=p.createEl("textarea",{attr:{rows:"14","aria-label":"Contenido Markdown"}});area.value=content;this.editorLayout(area);area.oninput=()=>{this.dirty=area.value!==content;};button(p,"Guardar cambios",null,async()=>{if(this.saving)return;if(!area.value.trim()&&content.trim())throw Error("No se permite vaciar una nota desde este editor.");if(!window.confirm("¿Guardar los cambios en la nota existente?"))return;this.saving=true;try{await this.app.vault.process(r.file,raw=>{if(raw!==original)throw Error("La nota cambió desde que la abriste. No se sobrescribió.");return prefix+area.value;});this.dirty=false;this.section="Historial";await this.reload();}finally{this.saving=false;}});button(p,"Cancelar",null,()=>{if(this.leaveDraft())this.render();});}
- async compose(date){if(!this.leaveDraft())return;if(!validDate(date))throw Error("Fecha no válida.");const root=this.plugin.folder();const files=this.app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(root+"/")&&f.basename===date);if(files.length>1)throw Error("Hay más de un archivo para ese día. Revisalos antes de escribir.");const p=this.main;this.saving=true;let previous;try{previous=files.length?await this.app.vault.read(files[0]):null;}finally{this.saving=false;}if(this.main!==p)return;if(this.preview){this.preview.unload();this.preview=null;}p.empty();p.createEl("h3",{text:"Escribir — "+date});if(previous!==null){const history=p.createDiv("dp-compose-history");history.createEl("h4",{text:"Lo escrito hoy"}).setText("Lo escrito el "+date);history.createEl("div",{text:body(previous).trim()||"Todavía no hay texto.",cls:"dp-compose-previous"});}p.createEl("h4",{text:"Nueva entrada"});const time=p.createEl("input",{attr:{type:"time","aria-label":"Hora"}});time.value=clock();const area=p.createEl("textarea",{attr:{placeholder:"Escribí lo que quieras recordar…","aria-label":"Texto del diario",rows:"10"}});this.editorLayout(area);const fields={};area.oninput=()=>{this.dirty=!!area.value||Object.values(fields).some(f=>!!f.value);};if(previous===null){const more=p.createEl("details");more.createEl("summary",{text:"Campos opcionales (solo al crear el día)"});for(const [key,label] of [["titulo","Título"],["estado_animo","Estado de ánimo"],["energia","Energía (1–5)"],["tags","Etiquetas separadas por coma"]]){const l=more.createEl("label",{text:label});fields[key]=l.createEl("input",{attr:{type:key==="energia"?"number":"text",...(key==="energia"?{min:"1",max:"5",step:"1"}:{})}});fields[key].oninput=()=>{this.dirty=!!area.value||Object.values(fields).some(f=>!!f.value);};}}
- let busy=false;const save=button(p,"Guardar",null,async()=>{if(busy)return;if(!area.value.trim())throw Error("Escribí algo antes de guardar.");if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time.value))throw Error("Hora no válida.");const values=Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()]));if(values.energia&&!/^[1-5]$/.test(values.energia))throw Error("La energía debe estar entre 1 y 5.");busy=true;this.saving=true;save.disabled=true;try{await this.plugin.append(date,time.value,area.value,values);this.dirty=false;new Notice("Entrada guardada");this.section=date===today()?"Hoy":"Historial";await this.reload();}finally{busy=false;this.saving=false;save.disabled=false;}});button(p,"Cancelar",null,()=>{if(this.leaveDraft())this.render();});}
+const {
+  Plugin,
+  ItemView,
+  PluginSettingTab,
+  Setting,
+  Notice,
+  TFile,
+  TFolder,
+  normalizePath,
+  setIcon,
+  MarkdownRenderer,
+  Component,
+  stringifyYaml,
+} = require("obsidian");
+const VIEW = "diario-personal-view";
+const defaults = {
+  root: "01_diario",
+  subfolder: "01_personal",
+  menu: true,
+  serif: true,
+};
+function today() {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Argentina/Buenos_Aires",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    })
+      .formatToParts(new Date())
+      .map((x) => [x.type, x.value]),
+  );
+  return p.year + "-" + p.month + "-" + p.day;
 }
-class DiarySettings extends PluginSettingTab{constructor(app,plugin){super(app,plugin);this.plugin=plugin;}display(){this.containerEl.empty();for(const [key,label] of [["root","Carpeta raíz"],["subfolder","Subcarpeta personal"]])new Setting(this.containerEl).setName(label).addText(t=>t.setValue(this.plugin.settings[key]).onChange(async v=>{if(!safePart(v))return;this.plugin.settings[key]=normalizePath(v);await this.plugin.saveSettings();}));}}
-module.exports=class DiarioPersonal extends Plugin{
- async onload(){this.settings={...defaults,...await this.loadData()};this.registerView(VIEW,leaf=>new DiaryView(leaf,this));this.addRibbonIcon("book-open","Diario Personal",()=>this.openDiary());this.addCommand({id:"open-diary",name:"Abrir diario",callback:()=>this.openDiary()});this.addSettingTab(new DiarySettings(this.app,this));}
- async saveSettings(){await this.saveData(this.settings);}
- folder(){const {root,subfolder}=this.settings;if(!safePart(root)||!safePart(subfolder))throw Error("Carpetas no válidas.");return normalizePath(root+"/"+subfolder);}
- async openDiary(){let leaf=this.app.workspace.getLeavesOfType(VIEW)[0];if(!leaf){leaf=this.app.workspace.getLeaf(true);await leaf.setViewState({type:VIEW,active:true});}await this.app.workspace.revealLeaf(leaf);}
- async ensureFolder(path){let current="";for(const part of path.split("/")){current=current?current+"/"+part:part;const existing=this.app.vault.getAbstractFileByPath(current);if(!existing)await this.app.vault.createFolder(current);else if(!(existing instanceof TFolder))throw Error("La ruta está ocupada por un archivo.");}}
- async saveReport(from,to,ext,content){if(!validDate(from)||!validDate(to)||from>to||!["md","html"].includes(ext))throw Error("Informe no válido.");const folder=normalizePath(this.settings.root+"/Informes");if(folder===this.folder()||folder.startsWith(this.folder()+"/"))throw Error("La carpeta de informes coincide con el diario.");await this.ensureFolder(folder);const stem=folder+"/Diario-"+from+"-a-"+to;for(let i=0;i<1000;i++){const path=stem+(i?"-"+i:"")+"."+ext;if(this.app.vault.getAbstractFileByPath(path)||await this.app.vault.adapter.exists(path))continue;try{await this.app.vault.create(path,content);return path;}catch(e){if(!await this.app.vault.adapter.exists(path))throw e;}}throw Error("No se encontró un nombre libre.");}
- async append(date,time,text,values){if(!validDate(date))throw Error("Fecha no válida.");const root=this.folder();const folder=root+"/"+date.slice(0,4)+"/"+date.slice(5,7);const path=folder+"/"+date+".md";const matches=this.app.vault.getMarkdownFiles().filter(f=>f.path.startsWith(root+"/")&&f.basename===date);if(matches.length>1)throw Error("Hay más de un archivo para ese día. Revisalos antes de escribir.");let file=matches[0]||this.app.vault.getAbstractFileByPath(path);const entry=time+" → "+text.trimEnd()+"\n";if(file){if(!(file instanceof TFile))throw Error("La ruta no es una nota.");if(Object.values(values).some(Boolean))throw Error("El día ya existe; quitá los campos opcionales o editá las propiedades desde Obsidian.");await this.app.vault.process(file,raw=>raw+(raw.endsWith("\n")?"\n":"\n\n")+entry);return;}await this.ensureFolder(folder);const fm={categoria:"Diario",fecha:date,semana:week(date),tags:[...new Set(["diario",...arr(values.tags)])],sumario:""};if(values.titulo)fm.titulo=values.titulo;if(values.estado_animo)fm.estado_animo=values.estado_animo;if(values.energia)fm.energia=Number(values.energia);await this.app.vault.create(path,"---\n"+stringifyYaml(fm)+"---\n\n"+entry);}
+function clock() {
+  return new Intl.DateTimeFormat("es-AR", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date());
+}
+function validDate(s) {
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(s) &&
+    !isNaN(Date.parse(s)) &&
+    new Date(s + "T00:00:00Z").toISOString().slice(0, 10) === s
+  );
+}
+function week(s) {
+  const d = new Date(s + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+  return Math.ceil(
+    ((d - new Date(Date.UTC(d.getUTCFullYear(), 0, 1))) / 86400000 + 1) / 7,
+  );
+}
+function dateShift(s, n) {
+  const d = new Date(s + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function monthShift(s, n) {
+  const d = new Date(s.slice(0, 7) + "-01T00:00:00Z");
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 10);
+}
+function period(kind, day) {
+  if (kind === "Semana") {
+    const d = new Date(day + "T00:00:00Z");
+    const start = dateShift(day, -((d.getUTCDay() + 6) % 7));
+    return [start, dateShift(start, 6)];
+  }
+  if (kind === "Mes")
+    return [day.slice(0, 7) + "-01", dateShift(monthShift(day, 1), -1)];
+  return [day.slice(0, 4) + "-01-01", day.slice(0, 4) + "-12-31"];
+}
+function esc(s) {
+  return String(s).replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+}
+function energy(r) {
+  const v = r.fm.energia ?? r.fm.energy;
+  return v !== null && v !== undefined && /^[1-5]$/.test(String(v))
+    ? Number(v)
+    : null;
+}
+function mood(r) {
+  return String(r.fm.estado_animo || r.fm.mood || "").trim();
+}
+function reportData(rows, from, to) {
+  if (!validDate(from) || !validDate(to) || from > to)
+    throw Error("Intervalo no válido.");
+  const ordered = rows
+    .filter((r) => r.date >= from && r.date <= to)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const moods = new Map();
+  for (const r of ordered) {
+    const m = mood(r);
+    if (m) moods.set(m, (moods.get(m) || 0) + 1);
+  }
+  return {
+    ordered,
+    days: new Set(ordered.map((r) => r.date)).size,
+    moods: [...moods],
+    energies: ordered
+      .filter((r) => energy(r) !== null)
+      .map((r) => ({ date: r.date, value: energy(r) })),
+  };
+}
+function reportFiles(rows, from, to) {
+  const d = reportData(rows, from, to);
+  const title = "Diario personal · " + from + " a " + to;
+  const stats = [
+    "Días con entradas: " + d.days,
+    "Archivos seleccionados: " + d.ordered.length,
+  ];
+  if (d.moods.length)
+    stats.push(
+      "Estados de ánimo: " +
+        d.moods.map(([k, v]) => k + " (" + v + ")").join(", "),
+    );
+  if (d.energies.length)
+    stats.push(
+      "Energía media registrada: " +
+        (
+          d.energies.reduce((a, r) => a + r.value, 0) / d.energies.length
+        ).toFixed(1) +
+        "/5",
+    );
+  const markdown =
+    "# " +
+    title +
+    "\n\n" +
+    stats.map((s) => "- " + s).join("\n") +
+    "\n\n" +
+    d.ordered
+      .map((r) => "## " + r.date + "\n\n" + body(r.raw).trim())
+      .join("\n\n") +
+    "\n";
+  const chart = d.energies.length
+    ? "<h2>Energía registrada</h2>" +
+      d.energies
+        .map(
+          (r) =>
+            '<div class="bar"><span>' +
+            esc(r.date) +
+            '</span><svg viewBox="0 0 100 10" role="img" aria-label="' +
+            r.value +
+            ' de 5"><rect width="100" height="10" rx="2" fill="#e4e8ed"/><rect width="' +
+            r.value * 20 +
+            '" height="10" rx="2" fill="#287a62"/></svg><span>' +
+            r.value +
+            "/5</span></div>",
+        )
+        .join("")
+    : "";
+  const moodChart = d.moods.length
+    ? "<h2>Frecuencia de estados de ánimo</h2>" +
+      d.moods
+        .map(
+          ([k, v]) =>
+            '<div class="bar"><span>' +
+            esc(k) +
+            '</span><svg viewBox="0 0 100 10" role="img" aria-label="' +
+            v +
+            ' registros"><rect width="100" height="10" rx="2" fill="#e4e8ed"/><rect width="' +
+            (100 * v) / Math.max(...d.moods.map((x) => x[1])) +
+            '" height="10" rx="2" fill="#466d9e"/></svg><span>' +
+            v +
+            "</span></div>",
+        )
+        .join("")
+    : "";
+  const html =
+    '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;"><title>' +
+    esc(title) +
+    "</title><style>body{font:16px/1.6 system-ui,sans-serif;max-width:780px;margin:auto;padding:20px;color:#24313d;background:#fff}article{border-top:1px solid #d8dee4;padding:12px 0;break-inside:avoid}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.bar{display:grid;grid-template-columns:minmax(85px,1fr) 2fr 45px;gap:8px;align-items:center;margin:6px 0}.bar svg{width:100%;height:14px}h1,h2{line-height:1.25}@media print{article{break-inside:auto}}</style></head><body><h1>" +
+    esc(title) +
+    "</h1><ul>" +
+    stats.map((s) => "<li>" + esc(s) + "</li>").join("") +
+    "</ul>" +
+    chart +
+    moodChart +
+    d.ordered
+      .map(
+        (r) =>
+          "<article><h2>" +
+          esc(r.date) +
+          "</h2><pre>" +
+          esc(body(r.raw).trim()) +
+          "</pre></article>",
+      )
+      .join("") +
+    "</body></html>";
+  return { markdown, html, stats };
+}
+function body(s) {
+  return s.replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
+}
+function arr(v) {
+  return Array.isArray(v)
+    ? v.map(String)
+    : v
+      ? String(v)
+          .split(",")
+          .map((x) => x.trim())
+      : [];
+}
+function safePart(s) {
+  return (
+    typeof s === "string" &&
+    s.trim() &&
+    !s.startsWith("/") &&
+    s
+      .split("/")
+      .every(
+        (x) =>
+          x &&
+          x !== "." &&
+          x !== ".." &&
+          !x.startsWith(".") &&
+          !/[\\:*?"<>|]/.test(x),
+      )
+  );
+}
+function button(p, label, icon, fn, cls = "") {
+  const b = p.createEl("button", {
+    cls,
+    attr: { type: "button", "aria-label": label, title: label },
+  });
+  if (icon) setIcon(b, icon);
+  else b.setText(label);
+  b.onclick = () =>
+    Promise.resolve()
+      .then(fn)
+      .catch((e) => new Notice(e.message || String(e)));
+  return b;
+}
+const SECTIONS = [
+  ["Hoy", "book-open"],
+  ["Historial", "history"],
+  ["Calendario", "calendar"],
+  ["Resumen", "chart-column"],
+];
+const fmtDate = (date, opts) =>
+  new Intl.DateTimeFormat("es-AR", { ...opts, timeZone: "UTC" }).format(
+    new Date(date + "T00:00:00Z"),
+  );
+function labelDate(d) {
+  const label = fmtDate(d, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  return label[0].toUpperCase() + label.slice(1);
+}
+function shortDate(d) {
+  const now = today();
+  return d === now
+    ? "Hoy"
+    : d === dateShift(now, -1)
+      ? "Ayer"
+      : fmtDate(d, { day: "numeric", month: "short", year: "numeric" });
+}
+function titleOf(r) {
+  return String(r.fm.titulo || r.fm.title || "").trim();
+}
+function action(p, label, icon, fn, cls = "") {
+  const b = button(p, label, icon, fn, cls);
+  if (icon) b.createSpan({ text: label });
+  return b;
+}
+// Los límites siempre apuntan al texto original, incluso con tildes descompuestas.
+function fold(s, map) {
+  if (!map)
+    return s
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/n\u0303/g, "ñ")
+      .replace(/\p{M}/gu, "")
+      .replace(/\s+/g, " ");
+  let value = "";
+  for (const part of s.matchAll(/\s+|\P{M}\p{M}*|\p{M}+/gu)) {
+    const t = part[0];
+    const chunk = /^\s/.test(t)
+      ? " "
+      : t
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/n\u0303/g, "ñ")
+          .replace(/\p{M}/gu, "");
+    for (let i = 0; i < chunk.length; i++) map.push(part.index);
+    value += chunk;
+  }
+  map.push(s.length);
+  return value;
+}
+function findStart(hay, q, whole, i = 0) {
+  if (!q) return -1;
+  while ((i = hay.indexOf(q, i)) !== -1) {
+    if (
+      !whole ||
+      (!/[\p{L}\p{N}_]/u.test(hay[i - 1] || "") &&
+        !/[\p{L}\p{N}_]/u.test(hay[i + q.length] || ""))
+    )
+      return i;
+    i++;
+  }
+  return -1;
+}
+function matches(s, q, whole = false) {
+  if (!q) return [];
+  const map = [],
+    hay = fold(s, map),
+    hits = [];
+  for (let i = 0; (i = findStart(hay, q, whole, i)) !== -1; i += q.length) {
+    hits.push([map[i], map[i + q.length]]);
+  }
+  return hits;
+}
+function pieces(r) {
+  // No dividir bloques de código que incluyan ejemplos de horas.
+  const text = body(r.raw),
+    result = [];
+  let current = { time: "", text: "" },
+    fence = null;
+  for (const line of text.split(/\r?\n/)) {
+    const code = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (code) {
+      if (!fence) fence = code[1];
+      else if (code[1].startsWith(fence) && !line.slice(code[0].length).trim())
+        fence = null;
+    }
+    const m = !fence && /^((?:[01]\d|2[0-3]):[0-5]\d)\s*→\s?(.*)$/.exec(line);
+    if (m) {
+      if (current.time || current.text.trim()) result.push(current);
+      current = { time: m[1], text: m[2] };
+    } else current.text += line + "\n";
+    if (m) current.text += "\n";
+  }
+  if (current.time || current.text.trim()) result.push(current);
+  return result;
+}
+function fieldsFor(r) {
+  return [
+    ...pieces(r),
+    ...[
+      ["Título", titleOf(r)],
+      ["Sumario", r.fm.sumario],
+      ["Etiquetas", arr(r.fm.tags).join(", ")],
+      ["Ánimo", mood(r)],
+      ["Categoría", r.fm.categoria || r.fm.category],
+      ["Fecha", r.date],
+    ]
+      .filter(([, v]) => v)
+      .map(([label, v]) => ({ label, text: String(v) })),
+  ];
+}
+function indexFor(r) {
+  return (r.index ??= fieldsFor(r).map((p) => ({ ...p, key: fold(p.text) })));
+}
+function searchDay(r, q, whole) {
+  for (const p of indexFor(r)) {
+    if (!p.key.includes(q)) continue;
+    const hits = matches(p.text, q, whole);
+    if (hits.length) return { p, hits };
+  }
+  return null;
+}
+function highlight(el, text, hits, clip = false) {
+  const doc = el.ownerDocument,
+    marks = [];
+  const add = (t) => el.appendChild(doc.createTextNode(t));
+  let i = clip ? Math.max(0, hits[0][0] - 56) : 0;
+  const limit = clip
+    ? Math.min(text.length, Math.max(i + 156, hits[0][1] + 42))
+    : text.length;
+  if (i) add("…");
+  for (const [a, b] of hits) {
+    if (a >= limit) break;
+    add(text.slice(i, a));
+    marks.push(el.createEl("mark", { text: text.slice(a, b) }));
+    i = b;
+  }
+  add(text.slice(i, limit));
+  if (limit < text.length) add("…");
+  return marks;
+}
+function monthRecords(rows, month) {
+  const start = month.slice(0, 7) + "-01",
+    end = dateShift(monthShift(start, 1), -1);
+  return {
+    start,
+    end,
+    rows: rows.filter((r) => r.date >= start && r.date <= end),
+  };
+}
+class DiaryView extends ItemView {
+  constructor(leaf, plugin) {
+    super(leaf);
+    this.plugin = plugin;
+    this.limit = 40;
+    this.section = "Hoy";
+    this.query = "";
+    this.from = "";
+    this.to = "";
+    this.mood = "";
+    this.tag = "";
+    this.category = "";
+    this.day = today();
+    this.rows = [];
+    this.ticket = 0;
+    this.dirty = false;
+    this.saving = false;
+    this.month = this.day.slice(0, 7) + "-01";
+  }
+  getViewType() {
+    return VIEW;
+  }
+  getDisplayText() {
+    return "Diario Personal";
+  }
+  getIcon() {
+    return "book-open";
+  }
+  async onOpen() {
+    const changed = (f, old) => {
+      const root = this.plugin.folder() + "/";
+      if (f.path.startsWith(root) || old?.startsWith?.(root)) this.invalidate();
+    };
+    for (const evt of ["create", "modify", "delete", "rename"])
+      this.registerEvent(this.app.vault.on(evt, changed));
+    this.registerEvent(this.app.metadataCache.on("changed", (f) => changed(f)));
+    await this.reload();
+  }
+  async onClose() {
+    this.ticket++;
+    clearTimeout(this.syncTimer);
+    this.disposePreview();
+    this.clearEditorLayout();
+  }
+  leaveDraft() {
+    if (this.saving) return false;
+    if (this.dirty && !window.confirm("¿Descartar los cambios sin guardar?"))
+      return false;
+    this.dirty = false;
+    return true;
+  }
+  clearEditorLayout() {
+    if (this.editorCleanup) {
+      this.editorCleanup();
+      this.editorCleanup = null;
+    }
+    this.contentEl.removeClass("dp-editing");
+    this.contentEl.removeClass("dp-keyboard");
+    this.contentEl.style.removeProperty("--dp-visible-height");
+  }
+  editorLayout(area) {
+    this.clearEditorLayout();
+    const root = this.contentEl;
+    root.addClass("dp-editing");
+    const w = root.ownerDocument.defaultView;
+    const vv = w.visualViewport;
+    let frame = 0;
+    const mobile = () =>
+      w.matchMedia("(max-width:768px), (hover:none) and (pointer:coarse)")
+        .matches;
+    const update = () => {
+      if (!mobile()) {
+        root.removeClass("dp-keyboard");
+        root.style.removeProperty("--dp-visible-height");
+        return;
+      }
+      const active = root.ownerDocument.activeElement;
+      const focused =
+        !!active &&
+        root.contains(active) &&
+        active.matches(
+          "textarea,input:not([type=button]):not([type=checkbox]),select",
+        );
+      root.toggleClass("dp-keyboard", focused);
+      if (focused && vv) {
+        const top = root.getBoundingClientRect().top;
+        const visible = Math.floor(vv.offsetTop + vv.height - top);
+        if (visible > 0)
+          root.style.setProperty("--dp-visible-height", visible + "px");
+        else root.style.removeProperty("--dp-visible-height");
+      } else root.style.removeProperty("--dp-visible-height");
+    };
+    const schedule = () => {
+      if (frame) w.cancelAnimationFrame(frame);
+      frame = w.requestAnimationFrame(() => {
+        frame = 0;
+        update();
+      });
+    };
+    root.addEventListener("focusin", schedule);
+    root.addEventListener("focusout", schedule);
+    w.addEventListener("resize", schedule);
+    if (vv) {
+      vv.addEventListener("resize", schedule);
+      vv.addEventListener("scroll", schedule);
+    }
+    this.editorCleanup = () => {
+      if (frame) w.cancelAnimationFrame(frame);
+      root.removeEventListener("focusin", schedule);
+      root.removeEventListener("focusout", schedule);
+      w.removeEventListener("resize", schedule);
+      if (vv) {
+        vv.removeEventListener("resize", schedule);
+        vv.removeEventListener("scroll", schedule);
+      }
+    };
+    area.addClass("dp-editor-area");
+    update();
+  }
+  disposePreview() {
+    this.viewId = (this.viewId || 0) + 1;
+    if (this.preview) {
+      this.preview.unload();
+      this.preview = null;
+    }
+    clearTimeout(this.searchTimer);
+  }
+  resetMain() {
+    this.disposePreview();
+    this.clearEditorLayout();
+    this.main.empty();
+    this.main.scrollTop = 0;
+    this.contentEl.scrollTop = 0;
+  }
+  invalidate() {
+    this.changeId = (this.changeId || 0) + 1;
+    this.stale = true;
+    if (this.searchInput?.isConnected && !this.dirty && !this.saving) {
+      clearTimeout(this.syncTimer);
+      this.syncTimer = setTimeout(() => this.refreshSearch(), 250);
+    }
+  }
+  async refreshSearch() {
+    const input = this.searchInput;
+    if (!this.stale || !input?.isConnected || this.saving || this.dirty) return;
+    const ticket = ++this.ticket,
+      changeId = this.changeId;
+    try {
+      const rows = await this.loadRows();
+      if (ticket !== this.ticket || !input.isConnected) return;
+      this.rows = rows;
+      this.stale = changeId !== this.changeId;
+      this.buildFilters();
+      this.refreshResults();
+    } catch (e) {
+      new Notice("No se pudo actualizar el diario. " + e.message);
+    }
+  }
+  async loadRows() {
+    const root = this.plugin.folder();
+    const files = this.app.vault
+      .getMarkdownFiles()
+      .filter((f) => f.path.startsWith(root + "/") && validDate(f.basename));
+    const rows = await Promise.all(
+      files.map(async (file) => {
+        const raw =
+          (await this.app.vault.cachedRead?.(file)) ??
+          (await this.app.vault.read(file));
+        return {
+          file,
+          raw,
+          date: file.basename,
+          fm: this.app.metadataCache.getFileCache(file)?.frontmatter || {},
+        };
+      }),
+    );
+    return rows.sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) || a.file.path.localeCompare(b.file.path),
+    );
+  }
+  async reload() {
+    const ticket = ++this.ticket,
+      changeId = this.changeId;
+    const rows = await this.loadRows();
+    if (ticket !== this.ticket) return;
+    this.rows = rows;
+    this.stale = changeId !== this.changeId;
+    this.render();
+  }
+  go(section, focus = false) {
+    if (!this.leaveDraft()) return;
+    this.section = section;
+    this.limit = 40;
+    this.restore = null;
+    this.render();
+    if (focus) {
+      this.searchInput.focus();
+      this.searchInput.select();
+    }
+  }
+  render() {
+    this.disposePreview();
+    this.clearEditorLayout();
+    const root = this.contentEl;
+    root.empty();
+    root.addClass("dp-root");
+    root.toggleClass("dp-serif", this.plugin.settings.serif !== false);
+    const head = root.createDiv("dp-head");
+    const home = action(
+      head,
+      "Diario personal",
+      "book-open",
+      () => this.go("Hoy"),
+      "dp-brand",
+    );
+    home.setAttribute("aria-label", "Diario personal · Ir a hoy");
+    action(
+      head,
+      "Buscar",
+      "search",
+      () => this.go("Historial", true),
+      "dp-find",
+    );
+    button(head, "Mostrar u ocultar menú", "menu", async () => {
+      this.plugin.settings.menu = !this.plugin.settings.menu;
+      root.toggleClass("dp-hidden-nav", !this.plugin.settings.menu);
+      await this.plugin.saveSettings();
+    });
+    root.toggleClass("dp-hidden-nav", !this.plugin.settings.menu);
+    const nav = root.createDiv("dp-nav");
+    for (const [label, icon] of SECTIONS) {
+      const b = action(nav, label, icon, () => this.go(label));
+      b.toggleClass("is-active", label === this.section);
+      b.setAttribute("aria-pressed", String(label === this.section));
+    }
+    this.main = root.createDiv("dp-main");
+    const p = this.main.createDiv("dp-page");
+    if (this.section === "Hoy") this.home(p);
+    if (this.section === "Historial") this.historyPage(p);
+    if (this.section === "Calendario") this.calendar(p);
+    if (this.section === "Resumen") this.summary(p);
+  }
+  home(p) {
+    const now = today(),
+      rows = this.rows.filter((r) => r.date === now);
+    const entries = rows.flatMap(pieces);
+    p.createDiv({
+      cls: "dp-kicker",
+      text: "Hoy  ·  " + fmtDate(now, { weekday: "long" }),
+    });
+    p.createEl("h2", { text: fmtDate(now, { day: "numeric", month: "long" }) });
+    const last = entries.at(-1)?.time;
+    if (entries.length)
+      p.createDiv({
+        cls: "dp-muted",
+        text:
+          entries.length +
+          (entries.length === 1 ? " anotación" : " anotaciones") +
+          (last ? "  ·  Última a las " + last : ""),
+      });
+    action(
+      p,
+      rows.length ? "Agregar texto" : "Empezar el día",
+      "plus",
+      () => this.compose(now),
+      "dp-primary dp-add",
+    );
+    if (rows.length === 1 && entries.length) {
+      for (const e of entries.slice(-3)) {
+        const row = p.createDiv("dp-entry");
+        if (e.time) row.createSpan({ cls: "dp-time", text: e.time });
+        row.createDiv({ cls: "dp-prose dp-clamp", text: e.text.trim() });
+      }
+      action(
+        p,
+        "Leer el día completo",
+        "book-open",
+        () => this.read(rows[0]),
+        "dp-link",
+      );
+    } else this.cards(p, rows);
+    const prevMonth = monthShift(now, -1).slice(0, 7);
+    const memories = this.rows
+      .filter(
+        (r) =>
+          r.date < now &&
+          (r.date.slice(5) === now.slice(5) ||
+            (r.date.slice(0, 7) === prevMonth &&
+              now.slice(-2) === r.date.slice(-2))),
+      )
+      .slice(0, 3);
+    if (memories.length) {
+      p.createEl("h3", { text: "Un día como hoy" });
+      this.cards(p, memories);
+    }
+    const recent = this.rows
+      .filter((r) => r.date < now && !memories.includes(r))
+      .slice(0, 7);
+    if (recent.length) {
+      const head = p.createDiv("dp-row");
+      head.createEl("h3", { text: "Días anteriores" });
+      action(head, "Ver todos", null, () => this.go("Historial"), "dp-link");
+      this.cards(p, recent);
+    }
+  }
+  cards(p, rows, q = "") {
+    for (const r of rows) {
+      const hit = q ? searchDay(r, q, this.whole) : null;
+      const b = p.createEl("button", {
+        cls: "dp-card",
+        attr: { type: "button" },
+      });
+      const sub = hit?.p.time || hit?.p.label;
+      b.createSpan({
+        cls: "dp-date",
+        text: shortDate(r.date) + (sub ? "  ·  " + sub : ""),
+      });
+      if (titleOf(r) && hit?.p.label !== "Título")
+        b.createEl("strong", { text: titleOf(r) });
+      const excerpt = b.createSpan({ cls: "dp-excerpt" });
+      if (hit) highlight(excerpt, hit.p.text, hit.hits, true);
+      else
+        excerpt.setText(
+          String(r.fm.sumario || body(r.raw).trim() || "Sin texto").slice(
+            0,
+            170,
+          ),
+        );
+      b.onclick = () => {
+        this.restore = { top: this.main.scrollTop, path: r.file.path };
+        this.read(r, q, this.whole).catch((e) => new Notice(e.message));
+      };
+      b.dataset.path = r.file.path;
+    }
+  }
+  historyPage(p) {
+    const bar = p.createDiv("dp-row dp-search");
+    const input = (this.searchInput = bar.createEl("input", {
+      attr: {
+        type: "search",
+        placeholder: "Buscar palabra o frase…",
+        "aria-label": "Buscar en el diario",
+        autocomplete: "off",
+        enterkeyhint: "search",
+        spellcheck: "false",
+      },
+    }));
+    input.value = this.query;
+    const filter = button(bar, "Filtros", "sliders-horizontal", () => {
+      this.openFilters = !this.openFilters;
+      this.main.scrollTop = 0;
+      this.buildFilters();
+    });
+    const caption = filter.createSpan();
+    const form = p.createDiv("dp-filters");
+    const status = p.createDiv({
+      cls: "dp-muted dp-status",
+      attr: { role: "status", "aria-live": "polite" },
+    });
+    const results = p.createDiv();
+    const update = () => {
+      this.main.scrollTop = 0;
+      this.limit = 40;
+      this.restore = null;
+      this.refreshResults();
+    };
+    this.buildFilters = () => {
+      form.empty();
+      form.hidden = !this.openFilters;
+      const count = ["from", "to", "tag", "mood", "category", "whole"].filter(
+        (k) => this[k],
+      ).length;
+      caption.setText("Filtros" + (count ? " (" + count + ")" : ""));
+      filter.setAttribute("aria-expanded", String(!!this.openFilters));
+      filter.toggleClass("is-active", !!count);
+      if (!this.openFilters) return;
+      for (const [k, label] of [
+        ["from", "Desde"],
+        ["to", "Hasta"],
+      ]) {
+        const i = form
+          .createEl("label", { text: label })
+          .createEl("input", { attr: { type: "date" } });
+        i.value = this[k];
+        i.onchange = () => {
+          this[k] = i.value;
+          this.buildFilters();
+          update();
+        };
+      }
+      for (const [key, label, values] of [
+        ["mood", "Ánimo", this.rows.map(mood)],
+        ["tag", "Etiqueta", this.rows.flatMap((r) => arr(r.fm.tags))],
+        [
+          "category",
+          "Categoría",
+          this.rows.map((r) => String(r.fm.categoria || r.fm.category || "")),
+        ],
+      ]) {
+        const s = form.createEl("label", { text: label }).createEl("select");
+        s.createEl("option", { text: "Cualquiera", value: "" });
+        for (const v of [
+          ...new Set([...values, this[key]].filter(Boolean)),
+        ].sort())
+          s.createEl("option", { text: v, value: v });
+        s.value = this[key];
+        s.onchange = () => {
+          this[key] = s.value;
+          this.buildFilters();
+          update();
+        };
+      }
+      const l = form.createEl("label", { cls: "dp-check" }),
+        check = l.createEl("input", { attr: { type: "checkbox" } });
+      check.checked = !!this.whole;
+      l.createSpan({ text: "Palabra completa" });
+      check.onchange = () => {
+        this.whole = check.checked;
+        this.buildFilters();
+        update();
+      };
+      action(
+        form,
+        "Quitar filtros",
+        null,
+        () => {
+          this.from = this.to = this.tag = this.category = this.mood = "";
+          this.whole = false;
+          this.buildFilters();
+          update();
+        },
+        "dp-link",
+      );
+    };
+    this.refreshResults = () => {
+      const q = fold(this.query.trim());
+      const rows = this.rows.filter(
+        (r) =>
+          (!this.from || r.date >= this.from) &&
+          (!this.to || r.date <= this.to) &&
+          (!this.mood || mood(r) === this.mood) &&
+          (!this.tag || arr(r.fm.tags).includes(this.tag)) &&
+          (!this.category ||
+            String(r.fm.categoria || r.fm.category || "") === this.category) &&
+          (!q ||
+            indexFor(r).some((p) => findStart(p.key, q, this.whole) !== -1)),
+      );
+      results.empty();
+      status.setText(
+        this.from && this.to && this.from > this.to
+          ? "Revisá el orden de las fechas."
+          : rows.length
+            ? rows.length + (rows.length === 1 ? " resultado" : " resultados")
+            : "Sin resultados. Probá otro término o revisá los filtros.",
+      );
+      this.cards(results, rows.slice(0, this.limit), q);
+      if (rows.length > this.limit)
+        action(results, "Mostrar más", null, () => {
+          this.limit += 40;
+          this.refreshResults();
+        });
+    };
+    input.oninput = () => {
+      this.query = input.value;
+      clearTimeout(this.searchTimer);
+      this.searchTimer = setTimeout(update, 100);
+    };
+    input.onkeydown = (e) => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        clearTimeout(this.searchTimer);
+        update();
+        input.blur();
+      }
+    };
+    this.buildFilters();
+    this.refreshResults();
+    if (this.restore) {
+      const { path, top } = this.restore;
+      this.restore = null;
+      Array.from(results.querySelectorAll(".dp-card"))
+        .find((b) => b.dataset.path === path)
+        ?.focus({ preventScroll: true });
+      this.main.scrollTop = top;
+    }
+    this.refreshSearch();
+  }
+  async read(r, q = "", whole = false) {
+    const id = this.viewId;
+    const raw = await this.app.vault.read(r.file);
+    if (this.viewId !== id) return;
+    if (raw !== r.raw) {
+      r.raw = raw;
+      r.index = null;
+      r.fm = this.app.metadataCache.getFileCache(r.file)?.frontmatter || {};
+    }
+    this.resetMain();
+    const p = this.main.createDiv("dp-page");
+    const bar = p.createDiv("dp-row dp-tools");
+    bar.toggleClass("dp-hits", !!q);
+    action(bar, "Volver", "arrow-left", () => this.render());
+    if (q) button(bar, "Leer día", "book-open", () => this.read(r));
+    else action(bar, "Editar", "pencil", () => this.edit(r));
+    if (!q)
+      button(bar, "Abrir nota original", "file-text", () =>
+        this.app.workspace.getLeaf(true).openFile(r.file),
+      );
+    p.createEl("h2", { text: labelDate(r.date) });
+    if (titleOf(r) && !(q && matches(titleOf(r), q, whole).length))
+      p.createEl("h3", { text: titleOf(r) });
+    const meta = [
+      mood(r),
+      energy(r) ? "Energía " + energy(r) + "/5" : "",
+      arr(r.fm.tags)
+        .map((t) => "#" + t)
+        .join(" "),
+    ].filter(Boolean);
+    if (!q && meta.length)
+      p.createDiv({ cls: "dp-muted", text: meta.join("  ·  ") });
+    if (!q) {
+      this.preview = new Component();
+      this.preview.load();
+      await MarkdownRenderer.render(
+        this.app,
+        body(raw),
+        p.createDiv("markdown-rendered dp-prose"),
+        r.file.path,
+        this.preview,
+      );
+      return;
+    }
+    // Vista de coincidencias en texto plano para que incluso la sintaxis Markdown se pueda encontrar.
+    const controls = bar,
+      marks = [];
+    let pos = 0;
+    const move = (n) => {
+      if (!marks.length) return;
+      marks[pos].removeClass("is-current");
+      pos = (n + marks.length) % marks.length;
+      const el = marks[pos];
+      el.addClass("is-current");
+      status.setText(pos + 1 + " de " + marks.length);
+      const main = this.main,
+        rect = main.getBoundingClientRect();
+      main.scrollTop +=
+        el.getBoundingClientRect().top -
+        rect.top -
+        Math.max(controls.offsetHeight + 12, rect.height * 0.42);
+    };
+    const prev = button(controls, "Coincidencia anterior", "chevron-up", () =>
+      move(pos - 1),
+    );
+    const status = controls.createSpan({ attr: { role: "status" } });
+    const next = button(
+      controls,
+      "Coincidencia siguiente",
+      "chevron-down",
+      () => move(pos + 1),
+    );
+    for (const part of indexFor(r)) {
+      const hits = matches(part.text, q, whole);
+      if (part.label && !hits.length) continue;
+      const row = p.createDiv("dp-entry");
+      if (part.time || part.label)
+        row.createSpan({ cls: "dp-time", text: part.time || part.label });
+      const el = row.createDiv("dp-prose dp-plain");
+      for (const mark of highlight(el, part.text, hits)) marks.push(mark);
+    }
+    prev.disabled = next.disabled = marks.length < 2;
+    if (marks.length) move(0);
+    else status.setText("Ya no está en la nota");
+  }
+  calendar(p) {
+    p.addClass("dp-wide");
+    const layout = p.createDiv("dp-columns"),
+      left = layout.createDiv(),
+      right = layout.createDiv();
+    const header = left.createDiv("dp-month");
+    const shift = (n) => {
+      this.month = monthShift(this.month, n);
+      const { rows, start } = monthRecords(this.rows, this.month);
+      this.day = today().startsWith(start.slice(0, 7))
+        ? today()
+        : rows[0]?.date || start;
+      this.render();
+    };
+    button(header, "Mes anterior", "chevron-left", () => shift(-1));
+    header.createEl("strong", {
+      text: fmtDate(this.month, { month: "long", year: "numeric" }),
+    });
+    button(header, "Mes siguiente", "chevron-right", () => shift(1));
+    const grid = left.createDiv("dp-calendar");
+    for (const x of ["L", "M", "X", "J", "V", "S", "D"])
+      grid.createDiv({ text: x, cls: "dp-muted" });
+    const start = new Date(this.month + "T00:00:00Z");
+    for (let i = 0; i < (start.getUTCDay() + 6) % 7; i++) grid.createDiv();
+    const recorded = new Set(this.rows.map((r) => r.date));
+    const now = today(),
+      end = monthShift(this.month, 1);
+    for (let d = this.month; d < end; d = dateShift(d, 1)) {
+      const b = button(
+        grid,
+        labelDate(d) + (recorded.has(d) ? ", con texto" : ""),
+        null,
+        () => {
+          this.day = d;
+          this.render();
+        },
+        recorded.has(d) ? "dp-recorded" : "",
+      );
+      b.setText(String(Number(d.slice(-2))));
+      if (d === now) b.setAttribute("aria-current", "date");
+      b.setAttribute("aria-pressed", String(d === this.day));
+    }
+    const footer = left.createDiv("dp-row");
+    footer.createSpan({ cls: "dp-muted", text: "• Con texto" });
+    action(
+      footer,
+      "Ir a hoy",
+      null,
+      () => {
+        this.day = today();
+        this.month = this.day.slice(0, 7) + "-01";
+        this.render();
+      },
+      "dp-link",
+    );
+    right.createEl("h2", { text: labelDate(this.day) });
+    action(
+      right,
+      "Agregar al " + fmtDate(this.day, { day: "numeric", month: "short" }),
+      "plus",
+      () => this.compose(this.day),
+      "dp-primary",
+    );
+    const rows = this.rows.filter((r) => r.date === this.day);
+    if (!rows.length)
+      right.createEl("p", {
+        cls: "dp-muted",
+        text: "Todavía no escribiste ese día.",
+      });
+    for (const r of rows) {
+      if (titleOf(r)) right.createEl("h3", { text: titleOf(r) });
+      for (const e of pieces(r)) {
+        const row = right.createDiv("dp-entry");
+        if (e.time) row.createSpan({ cls: "dp-time", text: e.time });
+        row.createDiv({ cls: "dp-prose dp-plain", text: e.text.trim() });
+      }
+      action(
+        right,
+        "Leer el día completo",
+        "book-open",
+        () => this.read(r),
+        "dp-link",
+      );
+    }
+  }
+  summary(p) {
+    p.createEl("h2", { text: "Resumen" });
+    const all = new Set(this.rows.map((r) => r.date)).size;
+    p.createDiv({
+      cls: "dp-muted",
+      text:
+        all +
+        (all === 1 ? " día registrado en total" : " días registrados en total"),
+    });
+    const month = this.summaryMonth || today().slice(0, 7) + "-01";
+    const { rows, start, end } = monthRecords(this.rows, month);
+    const change = (n) => {
+      this.summaryMonth = monthShift(month, n);
+      this.render();
+    };
+    const bar = p.createDiv("dp-month");
+    button(bar, "Mes anterior", "chevron-left", () => change(-1));
+    bar.createEl("strong", {
+      text: fmtDate(start, { month: "long", year: "numeric" }),
+    });
+    button(bar, "Mes siguiente", "chevron-right", () => change(1));
+    const { days, moods, energies } = reportData(rows, start, end);
+    const counts = new Map();
+    for (const r of rows)
+      counts.set(r.date, (counts.get(r.date) || 0) + pieces(r).length);
+    const total = Array.from(counts.values()).reduce((a, b) => a + b, 0);
+    p.createEl("h3", {
+      text:
+        days +
+        (days === 1 ? " día" : " días") +
+        "  ·  " +
+        total +
+        (total === 1 ? " anotación" : " anotaciones"),
+    });
+    const activity = p.createDiv("dp-activity");
+    for (let d = start; d <= end; d = dateShift(d, 1)) {
+      const n = counts.get(d) || 0;
+      const b = button(
+        activity,
+        labelDate(d) + ", " + n + " anotaciones",
+        null,
+        () => {
+          this.day = d;
+          this.month = start;
+          this.go("Calendario");
+        },
+      );
+      b.setText(String(Number(d.slice(-2))));
+      b.dataset.level = String(Math.min(3, n));
+    }
+    p.createEl("p", {
+      cls: "dp-muted",
+      text: "Más intensidad indica más anotaciones. Elegí un día para leerlo.",
+    });
+    const meterIn = (parent, name, value, max, detail) => {
+      const row = parent.createDiv("dp-meter");
+      row.createSpan({ text: name });
+      const track = row.createDiv();
+      track.createDiv().style.width = (100 * value) / max + "%";
+      row.createSpan({ text: detail });
+    };
+    if (moods.length) {
+      p.createEl("h3", { text: "Ánimo" });
+      for (const [name, n] of moods)
+        meterIn(p, name, n, rows.length, String(n));
+    }
+    if (energies.length) {
+      const avg = energies.reduce((s, r) => s + r.value, 0) / energies.length;
+      p.createEl("h3", { text: "Energía media" });
+      meterIn(
+        p,
+        energies.length + (energies.length === 1 ? " registro" : " registros"),
+        avg,
+        5,
+        avg.toFixed(1).replace(".", ",") + "/5",
+      );
+    }
+    const months = new Map();
+    for (const r of this.rows) {
+      const key = r.date.slice(0, 7);
+      if (!months.has(key)) months.set(key, new Set());
+      months.get(key).add(r.date);
+    }
+    if (months.size) {
+      const history = p.createEl("details");
+      history.createEl("summary", { text: "Frecuencia por mes" });
+      for (const [key, dates] of months) {
+        const d = key + "-01";
+        const label = fmtDate(d, { month: "short", year: "numeric" });
+        meterIn(
+          history,
+          label,
+          dates.size,
+          Number(dateShift(monthShift(d, 1), -1).slice(-2)),
+          dates.size + " d",
+        );
+      }
+    }
+    action(
+      p,
+      "Recopilar y exportar",
+      "download",
+      () => this.report(),
+      "dp-link",
+    );
+  }
+  report() {
+    if (!this.leaveDraft()) return;
+    this.resetMain();
+    const p = this.main.createDiv("dp-page");
+    button(p, "Volver", "arrow-left", () => this.render());
+    p.createEl("h3", { text: "Recopilación del diario" });
+    const form = p.createDiv("dp-filters");
+    const kind = form.createEl("select", { attr: { "aria-label": "Período" } });
+    for (const k of ["Semana", "Mes", "Año", "Personalizado"])
+      kind.createEl("option", { text: k, value: k });
+    const from = form.createEl("input", {
+        attr: { type: "date", "aria-label": "Desde" },
+      }),
+      to = form.createEl("input", {
+        attr: { type: "date", "aria-label": "Hasta" },
+      });
+    const setPeriod = () => {
+      if (kind.value !== "Personalizado") {
+        [from.value, to.value] = period(kind.value, today());
+      }
+    };
+    kind.onchange = setPeriod;
+    setPeriod();
+    const selection = p.createDiv("dp-selection");
+    const preview = p.createDiv();
+    const picked = new Set();
+    const refresh = () => {
+      selection.empty();
+      preview.empty();
+      picked.clear();
+      if (
+        !validDate(from.value) ||
+        !validDate(to.value) ||
+        from.value > to.value
+      )
+        return;
+      for (const r of this.rows.filter(
+        (r) => r.date >= from.value && r.date <= to.value,
+      )) {
+        picked.add(r.file.path);
+        const l = selection.createEl("label");
+        const c = l.createEl("input", { attr: { type: "checkbox" } });
+        c.checked = true;
+        l.createSpan({
+          text: r.date + " · " + String(r.fm.titulo || r.fm.title || "Entrada"),
+        });
+        c.onchange = () => {
+          if (c.checked) picked.add(r.file.path);
+          else picked.delete(r.file.path);
+          preview.empty();
+        };
+      }
+    };
+    const reset = () => {
+      kind.value = "Personalizado";
+      refresh();
+    };
+    from.onchange = reset;
+    to.onchange = reset;
+    kind.onchange = () => {
+      setPeriod();
+      refresh();
+    };
+    refresh();
+    button(p, "Vista previa", null, () => {
+      preview.empty();
+      const rows = this.rows.filter((r) => picked.has(r.file.path));
+      const report = reportFiles(rows, from.value, to.value);
+      preview.createEl("pre", {
+        text: report.markdown,
+        cls: "dp-report-preview",
+      });
+      for (const ext of ["md", "html"])
+        button(preview, "Guardar " + ext.toUpperCase(), null, async () => {
+          const fresh = await Promise.all(
+            rows.map(async (r) => ({
+              ...r,
+              raw: await this.app.vault.read(r.file),
+            })),
+          );
+          if (fresh.some((r, i) => r.raw !== rows[i].raw))
+            throw Error(
+              "Hay notas modificadas. Volvé a abrir el diario y generá una nueva vista previa.",
+            );
+          const path = await this.plugin.saveReport(
+            from.value,
+            to.value,
+            ext,
+            ext === "md" ? report.markdown : report.html,
+          );
+          new Notice("Guardado: " + path);
+        });
+    });
+  }
+  async edit(r) {
+    if (!this.leaveDraft()) return;
+    const id = this.viewId;
+    const original = await this.app.vault.read(r.file);
+    if (id !== this.viewId) return;
+    const content = body(original);
+    const prefix = original.slice(0, original.length - content.length);
+    this.resetMain();
+    const p = this.main.createDiv("dp-page");
+    p.createEl("h3", { text: "Editar · " + labelDate(r.date) });
+    const area = p.createEl("textarea", {
+      attr: { rows: "14", "aria-label": "Contenido Markdown" },
+    });
+    area.value = content;
+    this.editorLayout(area);
+    area.oninput = () => {
+      this.dirty = area.value !== content;
+    };
+    const actions = p.createDiv("dp-actions");
+    button(actions, "Guardar cambios", null, async () => {
+      if (this.saving) return;
+      if (!area.value.trim() && content.trim())
+        throw Error("No se permite vaciar una nota desde este editor.");
+      if (!window.confirm("¿Guardar los cambios en la nota existente?")) return;
+      this.saving = true;
+      try {
+        await this.app.vault.process(r.file, (raw) => {
+          if (raw !== original)
+            throw Error(
+              "La nota cambió desde que la abriste. No se sobrescribió.",
+            );
+          return prefix + area.value;
+        });
+        this.dirty = false;
+        await this.reload();
+      } finally {
+        this.saving = false;
+      }
+    });
+    button(actions, "Cancelar", null, () => {
+      if (this.leaveDraft()) this.render();
+    });
+  }
+  async compose(date) {
+    if (!this.leaveDraft()) return;
+    if (!validDate(date)) throw Error("Fecha no válida.");
+    const root = this.plugin.folder();
+    const files = this.app.vault
+      .getMarkdownFiles()
+      .filter((f) => f.path.startsWith(root + "/") && f.basename === date);
+    if (files.length > 1)
+      throw Error(
+        "Hay más de un archivo para ese día. Revisalos antes de escribir.",
+      );
+    const host = this.main;
+    const id = this.viewId;
+    this.saving = true;
+    let previous;
+    try {
+      previous = files.length ? await this.app.vault.read(files[0]) : null;
+    } finally {
+      this.saving = false;
+    }
+    if (this.main !== host || id !== this.viewId) return;
+    this.resetMain();
+    const p = this.main.createDiv("dp-page");
+    p.createEl("h3", { text: labelDate(date) });
+    if (previous !== null) {
+      const history = p.createEl("details", { cls: "dp-compose-history" });
+      history.createEl("summary", {
+        text: "Ver lo escrito antes (" + pieces({ raw: previous }).length + ")",
+      });
+      history.createEl("div", {
+        text: body(previous).trim() || "Todavía no hay texto.",
+        cls: "dp-compose-previous",
+      });
+    }
+    const time = p
+      .createEl("label", { cls: "dp-hour", text: "Hora" })
+      .createEl("input", { attr: { type: "time", "aria-label": "Hora" } });
+    time.value = clock();
+    const area = p.createEl("textarea", {
+      attr: {
+        placeholder: "Escribí lo que quieras recordar…",
+        "aria-label": "Texto del diario",
+        rows: "10",
+      },
+    });
+    this.editorLayout(area);
+    const fields = {};
+    area.oninput = () => {
+      this.dirty = !!area.value || Object.values(fields).some((f) => !!f.value);
+    };
+    if (previous === null) {
+      const more = p.createEl("details");
+      more.createEl("summary", {
+        text: "Campos opcionales (solo al crear el día)",
+      });
+      for (const [key, label] of [
+        ["titulo", "Título"],
+        ["estado_animo", "Estado de ánimo"],
+        ["energia", "Energía (1–5)"],
+        ["tags", "Etiquetas separadas por coma"],
+      ]) {
+        const l = more.createEl("label", { text: label });
+        fields[key] = l.createEl("input", {
+          attr: {
+            type: key === "energia" ? "number" : "text",
+            ...(key === "energia" ? { min: "1", max: "5", step: "1" } : {}),
+          },
+        });
+        fields[key].oninput = () => {
+          this.dirty =
+            !!area.value || Object.values(fields).some((f) => !!f.value);
+        };
+      }
+    }
+    let busy = false;
+    const actions = p.createDiv("dp-actions");
+    const save = button(actions, "Guardar", null, async () => {
+      if (busy) return;
+      if (!area.value.trim()) throw Error("Escribí algo antes de guardar.");
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time.value))
+        throw Error("Hora no válida.");
+      const values = Object.fromEntries(
+        Object.entries(fields).map(([k, v]) => [k, v.value.trim()]),
+      );
+      if (values.energia && !/^[1-5]$/.test(values.energia))
+        throw Error("La energía debe estar entre 1 y 5.");
+      busy = true;
+      this.saving = true;
+      save.disabled = true;
+      try {
+        await this.plugin.append(date, time.value, area.value, values);
+        this.dirty = false;
+        new Notice("Entrada guardada");
+        this.section = date === today() ? "Hoy" : "Calendario";
+        this.day = date;
+        this.month = date.slice(0, 7) + "-01";
+        await this.reload();
+      } finally {
+        busy = false;
+        this.saving = false;
+        save.disabled = false;
+      }
+    });
+    button(actions, "Cancelar", null, () => {
+      if (this.leaveDraft()) this.render();
+    });
+  }
+}
+class DiarySettings extends PluginSettingTab {
+  constructor(app, plugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+  display() {
+    this.containerEl.empty();
+    new Setting(this.containerEl).setName(
+      "Diario Personal · v" + this.plugin.manifest.version,
+    );
+    new Setting(this.containerEl)
+      .setName("Tipografía con serifas")
+      .setDesc("Usar una tipografía de libro en títulos y lectura.")
+      .addToggle((t) =>
+        t.setValue(this.plugin.settings.serif !== false).onChange(async (v) => {
+          this.plugin.settings.serif = v;
+          for (const leaf of this.app.workspace.getLeavesOfType(VIEW))
+            leaf.view.contentEl?.toggleClass("dp-serif", v);
+          await this.plugin.saveSettings();
+        }),
+      );
+    for (const [key, label] of [
+      ["root", "Carpeta raíz"],
+      ["subfolder", "Subcarpeta personal"],
+    ])
+      new Setting(this.containerEl).setName(label).addText((t) =>
+        t.setValue(this.plugin.settings[key]).onChange(async (v) => {
+          if (!safePart(v)) return;
+          this.plugin.settings[key] = normalizePath(v);
+          await this.plugin.saveSettings();
+        }),
+      );
+  }
+}
+module.exports = class DiarioPersonal extends Plugin {
+  async onload() {
+    this.settings = { ...defaults, ...(await this.loadData()) };
+    this.registerView(VIEW, (leaf) => new DiaryView(leaf, this));
+    this.addRibbonIcon("book-open", "Diario Personal", () => this.openDiary());
+    this.addCommand({
+      id: "open-diary",
+      name: "Abrir diario",
+      callback: () => this.openDiary(),
+    });
+    this.addCommand({
+      id: "search-diary",
+      name: "Buscar en el diario",
+      callback: () => this.openDiary(true),
+    });
+    this.addSettingTab(new DiarySettings(this.app, this));
+  }
+  async saveSettings() {
+    await this.saveData(this.settings);
+  }
+  folder() {
+    const { root, subfolder } = this.settings;
+    if (!safePart(root) || !safePart(subfolder))
+      throw Error("Carpetas no válidas.");
+    return normalizePath(root + "/" + subfolder);
+  }
+  async openDiary(search = false) {
+    let leaf = this.app.workspace.getLeavesOfType(VIEW)[0];
+    if (!leaf) {
+      leaf = this.app.workspace.getLeaf(true);
+      await leaf.setViewState({ type: VIEW, active: true });
+    }
+    await this.app.workspace.revealLeaf(leaf);
+    if (search) leaf.view.go("Historial", true);
+  }
+  async ensureFolder(path) {
+    let current = "";
+    for (const part of path.split("/")) {
+      current = current ? current + "/" + part : part;
+      const existing = this.app.vault.getAbstractFileByPath(current);
+      if (!existing) await this.app.vault.createFolder(current);
+      else if (!(existing instanceof TFolder))
+        throw Error("La ruta está ocupada por un archivo.");
+    }
+  }
+  async saveReport(from, to, ext, content) {
+    if (
+      !validDate(from) ||
+      !validDate(to) ||
+      from > to ||
+      !["md", "html"].includes(ext)
+    )
+      throw Error("Informe no válido.");
+    const folder = normalizePath(this.settings.root + "/Informes");
+    if (folder === this.folder() || folder.startsWith(this.folder() + "/"))
+      throw Error("La carpeta de informes coincide con el diario.");
+    await this.ensureFolder(folder);
+    const stem = folder + "/Diario-" + from + "-a-" + to;
+    for (let i = 0; i < 1000; i++) {
+      const path = stem + (i ? "-" + i : "") + "." + ext;
+      if (
+        this.app.vault.getAbstractFileByPath(path) ||
+        (await this.app.vault.adapter.exists(path))
+      )
+        continue;
+      try {
+        await this.app.vault.create(path, content);
+        return path;
+      } catch (e) {
+        if (!(await this.app.vault.adapter.exists(path))) throw e;
+      }
+    }
+    throw Error("No se encontró un nombre libre.");
+  }
+  async append(date, time, text, values) {
+    if (!validDate(date)) throw Error("Fecha no válida.");
+    const root = this.folder();
+    const folder = root + "/" + date.slice(0, 4) + "/" + date.slice(5, 7);
+    const path = folder + "/" + date + ".md";
+    const matches = this.app.vault
+      .getMarkdownFiles()
+      .filter((f) => f.path.startsWith(root + "/") && f.basename === date);
+    if (matches.length > 1)
+      throw Error(
+        "Hay más de un archivo para ese día. Revisalos antes de escribir.",
+      );
+    let file = matches[0] || this.app.vault.getAbstractFileByPath(path);
+    const entry = time + " → " + text.trimEnd() + "\n";
+    if (file) {
+      if (!(file instanceof TFile)) throw Error("La ruta no es una nota.");
+      if (Object.values(values).some(Boolean))
+        throw Error(
+          "El día ya existe; quitá los campos opcionales o editá las propiedades desde Obsidian.",
+        );
+      await this.app.vault.process(
+        file,
+        (raw) => raw + (raw.endsWith("\n") ? "\n" : "\n\n") + entry,
+      );
+      return;
+    }
+    await this.ensureFolder(folder);
+    const fm = {
+      categoria: "Diario",
+      fecha: date,
+      semana: week(date),
+      tags: [...new Set(["diario", ...arr(values.tags)])],
+      sumario: "",
+    };
+    if (values.titulo) fm.titulo = values.titulo;
+    if (values.estado_animo) fm.estado_animo = values.estado_animo;
+    if (values.energia) fm.energia = Number(values.energia);
+    await this.app.vault.create(
+      path,
+      "---\n" + stringifyYaml(fm) + "---\n\n" + entry,
+    );
+  }
 };
