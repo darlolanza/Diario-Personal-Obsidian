@@ -1,0 +1,10 @@
+{
+  "id": "diario-personal",
+  "name": "Diario Personal",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Diario personal local en Markdown.",
+  "author": "Darío Lanza",
+  "authorUrl": "https://github.com/darlolanza",
+  "isDesktopOnly": false
+}
