@@ -263,6 +263,14 @@ const LIBRARY = [
 function libraryPath(path, root) {
   return path.startsWith(root + "/") && !path.slice(root.length + 1).split("/").some(p => /^(\.|adjuntos$|informes$|11_adjuntos$)/i.test(p));
 }
+function healthFolder(vault) {
+  // Prefer the current clinical archive until it has actually been moved.
+  if (vault.getAbstractFileByPath("04_areas/salud") instanceof TFolder) return "04_areas/salud";
+  return "400_salud";
+}
+function directLibraryChildren(folder, root) {
+  return folder.children.filter(f=>libraryPath(f.path,root)&&((f instanceof TFolder)||(f instanceof TFile&&f.extension==="md"))).sort((a,b)=>Number(b instanceof TFolder)-Number(a instanceof TFolder)||a.name.localeCompare(b.name,"es",{numeric:true}));
+}
 function linkedEntries(rows, target, resolve) {
   const hits = [];
   for (const r of rows) {
@@ -772,34 +780,49 @@ class DiaryView extends ItemView {
   }
   explore(p) {
     p.createEl("h2", {text:"Mi espacio personal"});
-    p.createDiv({cls:"dp-muted",text:"Explorá las notas existentes sin duplicarlas."});
-    const categories = p.createDiv("dp-library-grid");
-    for (const [label, root, icon] of LIBRARY) {
-      const count = this.app.vault.getMarkdownFiles().filter(f=>libraryPath(f.path,root)).length;
-      const b = action(categories,label,icon,()=>{this.libraryRoot=root;this.exploreRefresh();},"dp-library-tile");
-      b.createSpan({cls:"dp-muted",text:String(count)});
+    p.createDiv({cls:"dp-muted",text:"Navegá por las carpetas de tu bóveda."});
+    const vault=this.app.vault;
+    const healthRoot=healthFolder(vault);
+    const categories=p.createDiv("dp-library-grid");
+    const roots=[...LIBRARY,["Salud",healthRoot,"heart-pulse"]];
+    for(const [label,root,icon] of roots){
+      const b=action(categories,label,icon,()=>{this.libraryRoot=root;this.libraryFolder=root;this.exploreRefresh();},"dp-library-tile");
       b.setAttribute("aria-pressed",String(this.libraryRoot===root));
     }
-    if (!this.libraryRoot) return;
-    const category = LIBRARY.find(x=>x[1]===this.libraryRoot);
-    if (!category) return;
-    p.createEl("h3",{text:category[0]});
-    const input = p.createEl("input",{attr:{type:"search",placeholder:"Filtrar por nombre o ruta…","aria-label":"Filtrar notas"}});
-    const list = p.createDiv();
-    const files = this.app.vault.getMarkdownFiles().filter(f=>libraryPath(f.path,this.libraryRoot)).sort((a,b)=>a.path.localeCompare(b.path,"es"));
-    let limit=60;
+    if(!this.libraryRoot)return;
+    const category=roots.find(x=>x[1]===this.libraryRoot);
+    if(!category){this.libraryRoot=null;return;}
+    let folderPath=this.libraryFolder||this.libraryRoot;
+    if(folderPath!==this.libraryRoot&&!folderPath.startsWith(this.libraryRoot+"/"))folderPath=this.libraryRoot;
+    let folder=vault.getAbstractFileByPath(folderPath);
+    if(!(folder instanceof TFolder)){folderPath=this.libraryRoot;folder=vault.getAbstractFileByPath(folderPath);}
+    this.libraryFolder=folderPath;
+    const bar=p.createDiv("dp-row dp-tools");
+    const back=action(bar,"Volver","arrow-left",()=>{
+      if(folderPath===this.libraryRoot){this.libraryRoot=null;this.libraryFolder=null;}
+      else this.libraryFolder=folderPath.slice(0,folderPath.lastIndexOf("/"));
+      this.exploreRefresh();
+    });
+    bar.createSpan({text:category[0]+folderPath.slice(this.libraryRoot.length).replaceAll("/"," / ")});
+    if(!(folder instanceof TFolder)){p.createDiv({cls:"dp-muted",text:"La carpeta no existe todavía."});return;}
+    const input=p.createEl("input",{attr:{type:"search",placeholder:"Filtrar esta carpeta…","aria-label":"Filtrar carpeta"}});
+    const list=p.createDiv();
+    const children=directLibraryChildren(folder,this.libraryRoot);
     const draw=()=>{
       list.empty();
       const q=fold(input.value.trim());
-      const matches=files.filter(f=>!q||fold(f.path).includes(q));
-      for(const f of matches.slice(0,limit)){
-        const b=button(list,f.basename,null,()=>this.libraryNote(f),"dp-card");
-        b.createSpan({cls:"dp-muted",text:f.parent?.path||f.path});
+      const matches=children.filter(f=>!q||fold(f.name).includes(q));
+      for(const f of matches){
+        if(f instanceof TFolder){
+          const b=action(list,f.name,"folder",()=>{this.libraryFolder=f.path;this.exploreRefresh();},"dp-card dp-folder-row");
+          setIcon(b.createSpan({cls:"dp-folder-chevron"}),"chevron-right");
+        }else{
+          const b=button(list,f.basename,null,()=>this.libraryNote(f),"dp-card");
+        }
       }
-      if(!matches.length) list.createDiv({cls:"dp-muted",text:"No hay notas que coincidan."});
-      if(matches.length>limit) action(list,"Mostrar más",null,()=>{limit+=60;draw();},"dp-link");
+      if(!matches.length)list.createDiv({cls:"dp-muted",text:"No hay elementos que coincidan."});
     };
-    input.oninput=()=>{limit=60;draw();};
+    input.oninput=draw;
     draw();
   }
   exploreRefresh() {

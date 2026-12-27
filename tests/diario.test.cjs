@@ -1,4 +1,4 @@
-const test=require("node:test");const assert=require("node:assert/strict");const fs=require("node:fs");const vm=require("node:vm");const code=fs.readFileSync("main.js","utf8");const base=class{};const ctx={require:()=>({Plugin:base,ItemView:base,PluginSettingTab:base}),module:{exports:{}}};vm.createContext(ctx);vm.runInContext(code+"\nthis.helpers={validDate,week,period,body,reportFiles,reportData,today,energy,libraryPath,linkedEntries};",ctx);const h=ctx.helpers;
+const test=require("node:test");const assert=require("node:assert/strict");const fs=require("node:fs");const vm=require("node:vm");const code=fs.readFileSync("main.js","utf8");const base=class{};class TestFolder{constructor(path,children=[]){this.path=path;this.name=path.split('/').at(-1);this.children=children;}}class TestFile{constructor(path){this.path=path;this.name=path.split('/').at(-1);this.extension=this.name.split('.').at(-1);}}const ctx={require:()=>({Plugin:base,ItemView:base,PluginSettingTab:base,TFolder:TestFolder,TFile:TestFile}),module:{exports:{}}};vm.createContext(ctx);vm.runInContext(code+"\nthis.helpers={validDate,week,period,body,reportFiles,reportData,today,energy,libraryPath,linkedEntries,healthFolder,directLibraryChildren};",ctx);const h=ctx.helpers;
 test("fechas y semana ISO",()=>{assert.equal(h.validDate("2026-02-30"),false);assert.equal(h.validDate("2024-02-29"),true);assert.equal(h.week("2026-12-27"),52);assert.match(h.today(),/^\d{4}-\d{2}-\d{2}$/);});
 test("intervalos",()=>{assert.equal(JSON.stringify(h.period("Semana","2026-12-27")),'["2026-12-21","2026-12-27"]');assert.equal(JSON.stringify(h.period("Mes","2024-02-12")),'["2024-02-01","2024-02-29"]');});
 test("YAML preservable",()=>{assert.equal(h.body("---\r\nfecha: 2026-12-27\r\n---\r\ntexto"),"texto");});
@@ -27,4 +27,16 @@ test("wikilink interno interceptado antes de navegación nativa",async()=>{
  fn.call(view,el,source);
  handler({target:{closest:()=>link},preventDefault:()=>{prevented=true;},stopImmediatePropagation:()=>{stopped=true;}});
  assert.equal(prevented,true);assert.equal(stopped,true);assert.equal(opened,dest);
+});
+
+test("explorador conserva la jerarquía y muestra solo hijos directos",()=>{
+ const health=new TestFolder("04_areas/salud",[new TestFile("04_areas/salud/consulta.md")]);
+ const folder=new TestFolder("04_areas",[new TestFile("04_areas/Referencia.md"),health,new TestFolder("04_areas/fe"),new TestFile("04_areas/a.pdf")]);
+ assert.equal(Array.from(h.directLibraryChildren(folder,"04_areas"),x=>x.name).join(","),"fe,salud,Referencia.md");
+ assert.equal(h.directLibraryChildren(folder,"04_areas").some(x=>x.name==="consulta.md"),false);
+});
+test("Salud mantiene ruta anterior hasta que se traslade",()=>{
+ const old=new TestFolder("04_areas/salud"),next=new TestFolder("400_salud");
+ assert.equal(h.healthFolder({getAbstractFileByPath:p=>p==="04_areas/salud"?old:next}),"04_areas/salud");
+ assert.equal(h.healthFolder({getAbstractFileByPath:p=>p==="400_salud"?next:null}),"400_salud");
 });
