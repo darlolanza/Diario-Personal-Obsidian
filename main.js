@@ -18,7 +18,7 @@ const defaults = {
   root: "01_diario",
   subfolder: "01_personal",
   menu: true,
-  serif: true,
+  serif: false,
 };
 function today() {
   const p = Object.fromEntries(
@@ -609,7 +609,7 @@ class DiaryView extends ItemView {
     const root = this.contentEl;
     root.empty();
     root.addClass("dp-root");
-    root.toggleClass("dp-serif", this.plugin.settings.serif !== false);
+    root.toggleClass("dp-serif", this.plugin.settings.serif === true);
     const head = root.createDiv("dp-head");
     const home = action(
       head,
@@ -645,7 +645,10 @@ class DiaryView extends ItemView {
     if (this.section === "Calendario") this.calendar(p);
     if (this.section === "Resumen") this.summary(p);
   }
-  home(p) {
+  home(grid) {
+    grid.addClass("dp-wide");
+    grid.addClass("dp-bento");
+    const p = grid.createDiv("dp-tile dp-today");
     const now = today(),
       rows = this.rows.filter((r) => r.date === now);
     const entries = rows.flatMap(pieces);
@@ -670,20 +673,56 @@ class DiaryView extends ItemView {
       () => this.compose(now),
       "dp-primary dp-add",
     );
+    const overview = grid.createDiv("dp-overview");
+    const month = monthRecords(this.rows, now).rows;
+    const days = new Set(month.map((r) => r.date)).size;
+    for (const [label, value, icon, open] of [
+      [
+        "Días del mes con texto",
+        days,
+        "calendar",
+        () => {
+          this.month = now.slice(0, 7) + "-01";
+          this.day = now;
+          this.go("Calendario");
+        },
+      ],
+      [
+        "Anotaciones del mes",
+        month.reduce((n, r) => n + pieces(r).length, 0),
+        "chart-column",
+        () => {
+          this.summaryMonth = now.slice(0, 7) + "-01";
+          this.go("Resumen");
+        },
+      ],
+    ]) {
+      const tile = button(overview, label, icon, open, "dp-tile dp-stat");
+      tile.createEl("strong", { text: String(value) });
+      tile.createSpan({ text: label });
+      tile.setAttribute("aria-label", label + ": " + value);
+    }
+    const journal = grid.createDiv("dp-tile dp-journal");
+    journal.createEl("h3", { text: "Lo último de hoy" });
+    if (!entries.length)
+      journal.createEl("p", {
+        cls: "dp-muted",
+        text: "Acá vas a ver tus primeras líneas del día.",
+      });
     if (rows.length === 1 && entries.length) {
       for (const e of entries.slice(-3)) {
-        const row = p.createDiv("dp-entry");
+        const row = journal.createDiv("dp-entry");
         if (e.time) row.createSpan({ cls: "dp-time", text: e.time });
         row.createDiv({ cls: "dp-prose dp-clamp", text: e.text.trim() });
       }
       action(
-        p,
+        journal,
         "Leer el día completo",
         "book-open",
         () => this.read(rows[0]),
         "dp-link",
       );
-    } else this.cards(p, rows);
+    } else this.cards(journal, rows);
     const prevMonth = monthShift(now, -1).slice(0, 7);
     const memories = this.rows
       .filter(
@@ -695,6 +734,7 @@ class DiaryView extends ItemView {
       )
       .slice(0, 3);
     if (memories.length) {
+      const p = grid.createDiv("dp-tile dp-memories");
       p.createEl("h3", { text: "Un día como hoy" });
       this.cards(p, memories);
     }
@@ -702,6 +742,7 @@ class DiaryView extends ItemView {
       .filter((r) => r.date < now && !memories.includes(r))
       .slice(0, 7);
     if (recent.length) {
+      const p = grid.createDiv("dp-tile dp-recent");
       const head = p.createDiv("dp-row");
       head.createEl("h3", { text: "Días anteriores" });
       action(head, "Ver todos", null, () => this.go("Historial"), "dp-link");
@@ -980,6 +1021,8 @@ class DiaryView extends ItemView {
     const layout = p.createDiv("dp-columns"),
       left = layout.createDiv(),
       right = layout.createDiv();
+    left.addClass("dp-tile");
+    right.addClass("dp-tile");
     const header = left.createDiv("dp-month");
     const shift = (n) => {
       this.month = monthShift(this.month, n);
@@ -1061,6 +1104,7 @@ class DiaryView extends ItemView {
     }
   }
   summary(p) {
+    p.addClass("dp-tile");
     p.createEl("h2", { text: "Resumen" });
     const all = new Set(this.rows.map((r) => r.date)).size;
     p.createDiv({
@@ -1425,7 +1469,7 @@ class DiarySettings extends PluginSettingTab {
       .setName("Tipografía con serifas")
       .setDesc("Usar una tipografía de libro en títulos y lectura.")
       .addToggle((t) =>
-        t.setValue(this.plugin.settings.serif !== false).onChange(async (v) => {
+        t.setValue(this.plugin.settings.serif === true).onChange(async (v) => {
           this.plugin.settings.serif = v;
           for (const leaf of this.app.workspace.getLeavesOfType(VIEW))
             leaf.view.contentEl?.toggleClass("dp-serif", v);

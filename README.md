@@ -1,6 +1,8 @@
 # Diario Personal para Obsidian
 
-Diario local en español para escribir y consultar notas Markdown. Inspirado en Historia Clínica para Obsidian y HealthDeck (fjordor-dev, MIT). Versión experimental 0.3.0.
+Diario local en español para escribir y consultar notas Markdown. Inspirado en Historia Clínica para Obsidian y HealthDeck (fjordor-dev, MIT). Versión experimental 0.3.1.
+
+La vista Hoy organiza la escritura, el calendario y el resumen mensual en tarjetas adaptables. El menú permanece arriba. Usa Arial o una fuente de palo seco del sistema sin descargas externas.
 
 ## Buscar una palabra o frase
 
