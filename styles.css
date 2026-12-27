@@ -15,3 +15,6 @@
   .dp-root.dp-editing.dp-keyboard>.dp-main>h3{font-size:1.05em;margin:0 0 8px}
   .dp-root.dp-editing.dp-keyboard .dp-editor-area{height:clamp(120px,calc(var(--dp-visible-height, 300px) - 95px),320px);min-height:120px}
 }
+
+/* Tarjetas compactas: toda la superficie abre la nota, con acceso por teclado. */
+.dp-root button.dp-card{display:block;width:100%;height:auto;min-height:0;box-sizing:border-box;text-align:start;white-space:normal;overflow-wrap:anywhere;padding:9px 10px;margin:6px 0;border:1px solid var(--background-modifier-border);border-radius:8px;background:var(--background-secondary);color:var(--text-normal);box-shadow:none;font-size:inherit;font-weight:normal;line-height:1.35;cursor:pointer}.dp-root button.dp-card strong{display:block;font-size:1em}.dp-root button.dp-card .dp-excerpt{display:block;font-size:.9em;line-height:1.4;margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}.dp-root button.dp-card:active{background:var(--background-modifier-hover)}@media(hover:hover){.dp-root button.dp-card:hover{background:var(--background-modifier-hover)}}

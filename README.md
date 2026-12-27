@@ -32,3 +32,7 @@ Al añadir texto se muestra el contenido completo del día en modo lectura, ante
 ## 0.2.2
 
 Corrección del editor móvil: una sola superficie de desplazamiento al escribir, encabezado y navegación ocultos durante el foco, altura ajustada al viewport visible y restauración al cerrar el teclado. Se aplica a edición y adición de texto. Requiere prueba real en Android.
+
+## 0.2.3
+
+Tarjetas de entradas pulsables en toda su superficie, sin botón de libro separado. Al pulsar se abre la vista completa de la nota, con edición opcional. Previsualizaciones un 10 % más pequeñas y espaciado reducido. No cambia el contenido de las notas.
