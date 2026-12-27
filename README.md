@@ -24,3 +24,7 @@ No subir notas, adjuntos, configuraciones privadas ni credenciales a este reposi
 ## Funciones de 0.2.0
 
 Calendario mensual, editor Markdown con detección de conflictos, recopilaciones por período y exportación Markdown/HTML autónomo en `01_diario/Informes`. Los informes no se sobrescriben ni se indexan como entradas. El HTML presenta el Markdown como texto, sin ejecutar contenido ni cargar recursos externos. No se ha probado todavía en Obsidian real.
+
+## 0.2.1
+
+Al añadir texto se muestra el contenido completo del día en modo lectura, antes del campo de escritura. El formulario no vuelve a pedir propiedades si el archivo existe. Se conserva la escritura por adición sin reescribir el texto anterior.

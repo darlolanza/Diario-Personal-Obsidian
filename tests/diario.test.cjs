@@ -3,3 +3,5 @@ test("fechas y semana ISO",()=>{assert.equal(h.validDate("2026-02-30"),false);as
 test("intervalos",()=>{assert.equal(JSON.stringify(h.period("Semana","2026-12-27")),'["2026-12-21","2026-12-27"]');assert.equal(JSON.stringify(h.period("Mes","2024-02-12")),'["2024-02-01","2024-02-29"]');});
 test("YAML preservable",()=>{assert.equal(h.body("---\r\nfecha: 2026-12-27\r\n---\r\ntexto"),"texto");});
 test("informe local sin ejecución y sin datos inventados",()=>{const rows=[{date:"2026-12-27",fm:{energia:4,estado_animo:"tranquilo"},raw:"<script>alert(1)</script>"},{date:"2026-12-26",fm:{},raw:"texto"}];const r=h.reportFiles(rows,"2026-12-26","2026-12-27");assert.ok(r.html.includes("&lt;script&gt;"));assert.ok(!r.html.includes("<script>"));assert.ok(r.markdown.includes("4.0/5"));assert.equal(h.reportData(rows,"2026-12-26","2026-12-27").energies.length,1);assert.throws(()=>h.reportFiles(rows,"2026-12-28","2026-12-27"));});
+
+test("vista de escritura conserva contenido previo sin YAML",()=>{const raw="---\nfecha: 2026-12-27\n---\n\n13:47 → Primera entrada\n\n13:48 → Segunda entrada\n";assert.equal(h.body(raw).trim(),"13:47 → Primera entrada\n\n13:48 → Segunda entrada");});
