@@ -4,7 +4,7 @@ Complemento local en español para escribir y consultar un diario Markdown. Desa
 
 ## Desarrollo
 
-Versión inicial 0.1.0, experimental. No instalar en una bóveda de producción sin pruebas previas.
+Versión inicial 0.2.0, experimental. No instalar en una bóveda de producción sin pruebas previas.
 
 - Un archivo por día, organizado por año y mes.
 - Escritura libre con entradas horarias; propiedades YAML opcionales.
@@ -20,3 +20,7 @@ Copiar únicamente main.js, styles.css y manifest.json a `.obsidian/plugins/diar
 ## Privacidad
 
 No subir notas, adjuntos, configuraciones privadas ni credenciales a este repositorio. La sincronización a una bóveda real no está habilitada todavía.
+
+## Funciones de 0.2.0
+
+Calendario mensual, editor Markdown con detección de conflictos, recopilaciones por período y exportación Markdown/HTML autónomo en `01_diario/Informes`. Los informes no se sobrescriben ni se indexan como entradas. El HTML presenta el Markdown como texto, sin ejecutar contenido ni cargar recursos externos. No se ha probado todavía en Obsidian real.
