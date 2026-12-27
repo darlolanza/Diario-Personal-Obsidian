@@ -438,9 +438,11 @@ class DiaryView extends ItemView {
     for (const evt of ["create", "modify", "delete", "rename"])
       this.registerEvent(this.app.vault.on(evt, changed));
     this.registerEvent(this.app.metadataCache.on("changed", (f) => changed(f)));
+    this.keyboardLayout();
     await this.reload();
   }
   async onClose() {
+    this.keyboardCleanup?.();
     this.ticket++;
     clearTimeout(this.syncTimer);
     this.disposePreview();
@@ -463,63 +465,51 @@ class DiaryView extends ItemView {
     this.contentEl.style.removeProperty("--dp-visible-height");
   }
   editorLayout(area) {
-    this.clearEditorLayout();
+    this.contentEl.addClass("dp-editing");
+    area.addClass("dp-editor-area");
+  }
+  keyboardLayout() {
     const root = this.contentEl;
-    root.addClass("dp-editing");
     const w = root.ownerDocument.defaultView;
     const vv = w.visualViewport;
     let frame = 0;
-    const mobile = () =>
-      w.matchMedia("(max-width:768px), (hover:none) and (pointer:coarse)")
-        .matches;
     const update = () => {
-      if (!mobile()) {
-        root.removeClass("dp-keyboard");
+      const mobile = w.matchMedia("(max-width:768px), (hover:none) and (pointer:coarse)").matches;
+      const active = root.ownerDocument.activeElement;
+      const focused = !!active && root.contains(active) &&
+        active.matches("textarea,input:not([type=button]):not([type=checkbox]):not([type=radio]),select,[contenteditable=true]");
+      const height = vv?.height ?? w.innerHeight;
+      const keyboard = mobile && focused;
+      root.toggleClass("dp-keyboard", keyboard);
+      if (!keyboard) {
         root.style.removeProperty("--dp-visible-height");
         return;
       }
-      const active = root.ownerDocument.activeElement;
-      const focused =
-        !!active &&
-        root.contains(active) &&
-        active.matches(
-          "textarea,input:not([type=button]):not([type=checkbox]),select",
-        );
-      root.toggleClass("dp-keyboard", focused);
-      if (focused && vv) {
-        const top = root.getBoundingClientRect().top;
-        const visible = Math.floor(vv.offsetTop + vv.height - top);
-        if (visible > 0)
-          root.style.setProperty("--dp-visible-height", visible + "px");
-        else root.style.removeProperty("--dp-visible-height");
-      } else root.style.removeProperty("--dp-visible-height");
+      const top = root.getBoundingClientRect().top;
+      const visible = Math.floor((vv?.offsetTop ?? 0) + height - top);
+      if (visible > 0) root.style.setProperty("--dp-visible-height", visible + "px");
+      const rect = active.getBoundingClientRect();
+      if (rect.bottom > (vv?.offsetTop ?? 0) + height - 12 || rect.top < top)
+        active.scrollIntoView({block:"nearest", inline:"nearest"});
     };
     const schedule = () => {
       if (frame) w.cancelAnimationFrame(frame);
-      frame = w.requestAnimationFrame(() => {
-        frame = 0;
-        update();
-      });
+      frame = w.requestAnimationFrame(() => { frame = 0; update(); });
     };
     root.addEventListener("focusin", schedule);
     root.addEventListener("focusout", schedule);
     w.addEventListener("resize", schedule);
-    if (vv) {
-      vv.addEventListener("resize", schedule);
-      vv.addEventListener("scroll", schedule);
-    }
-    this.editorCleanup = () => {
+    vv?.addEventListener("resize", schedule);
+    vv?.addEventListener("scroll", schedule);
+    this.keyboardCleanup = () => {
       if (frame) w.cancelAnimationFrame(frame);
       root.removeEventListener("focusin", schedule);
       root.removeEventListener("focusout", schedule);
       w.removeEventListener("resize", schedule);
-      if (vv) {
-        vv.removeEventListener("resize", schedule);
-        vv.removeEventListener("scroll", schedule);
-      }
+      vv?.removeEventListener("resize", schedule);
+      vv?.removeEventListener("scroll", schedule);
     };
-    area.addClass("dp-editor-area");
-    update();
+    schedule();
   }
   disposePreview() {
     this.viewId = (this.viewId || 0) + 1;
