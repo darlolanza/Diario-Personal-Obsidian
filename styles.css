@@ -430,10 +430,10 @@
     gap: 12px;
   }
   .dp-nav {
-    order: 3;
-    padding: 5px 0 0;
-    border-bottom: 0;
-    border-top: 1px solid var(--dp-line);
+    order: 0;
+    padding: 0 0 5px;
+    border-bottom: 1px solid var(--dp-line);
+    border-top: 0;
     gap: 2px;
   }
   .dp-root .dp-nav button {
