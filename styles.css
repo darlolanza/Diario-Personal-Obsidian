@@ -2,3 +2,16 @@
 .dp-month{display:flex;align-items:center;justify-content:space-between;gap:8px}.dp-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:10px 0;text-align:center}.dp-calendar button{width:100%;min-width:0;padding:0;height:38px;border:1px solid var(--background-modifier-border);box-shadow:none}.dp-calendar .dp-recorded{color:var(--color-green);font-weight:bold;border-bottom:3px solid var(--color-green)}.dp-calendar .dp-selected{outline:2px solid var(--interactive-accent);outline-offset:-2px}.dp-report-preview{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--background-secondary);padding:12px;border-radius:6px;font:inherit}.dp-selection{max-height:240px;overflow:auto;margin:8px 0}.dp-selection label{display:flex;align-items:center;gap:8px;padding:4px;overflow-wrap:anywhere}
 
 .dp-compose-history{border:1px solid var(--background-modifier-border);border-radius:8px;padding:10px 12px;margin:8px 0 16px;background:var(--background-secondary)}.dp-compose-history h4{margin:0 0 8px;color:var(--text-muted);font-size:.9em}.dp-compose-previous{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;user-select:text}.dp-main>h4{margin:12px 0 8px}
+
+/* Mobile editor: one scrolling surface, no nested flex clipping during keyboard resize. */
+.dp-root{box-sizing:border-box;min-width:0}
+.dp-editor-area{box-sizing:border-box;max-width:100%;line-height:1.5;padding:10px 12px;border-radius:8px}
+@media (max-width:768px), (hover:none) and (pointer:coarse){
+  .dp-root.dp-editing{display:block;overflow-x:hidden;overflow-y:auto;min-height:0;max-height:var(--dp-visible-height,100%);scroll-padding-block:12px 28px;overscroll-behavior-y:contain;padding-bottom:48px}
+  .dp-root.dp-editing>.dp-main{display:block;position:relative;height:auto;min-height:0;max-height:none;overflow:visible;padding:0}
+  .dp-root.dp-editing .dp-editor-area{display:block;min-height:140px;height:200px;max-height:none;width:100%;font-size:16px;line-height:1.5;padding:10px 12px;border-radius:8px;resize:vertical;scroll-margin-block:12px 24px}
+  .dp-root.dp-editing input,.dp-root.dp-editing select{font-size:16px;scroll-margin-block:12px 24px}
+  .dp-root.dp-editing.dp-keyboard>.dp-head,.dp-root.dp-editing.dp-keyboard>.dp-nav{display:none}
+  .dp-root.dp-editing.dp-keyboard>.dp-main>h3{font-size:1.05em;margin:0 0 8px}
+  .dp-root.dp-editing.dp-keyboard .dp-editor-area{height:clamp(120px,calc(var(--dp-visible-height, 300px) - 95px),320px);min-height:120px}
+}

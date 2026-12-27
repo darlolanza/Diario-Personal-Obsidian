@@ -28,3 +28,7 @@ Calendario mensual, editor Markdown con detección de conflictos, recopilaciones
 ## 0.2.1
 
 Al añadir texto se muestra el contenido completo del día en modo lectura, antes del campo de escritura. El formulario no vuelve a pedir propiedades si el archivo existe. Se conserva la escritura por adición sin reescribir el texto anterior.
+
+## 0.2.2
+
+Corrección del editor móvil: una sola superficie de desplazamiento al escribir, encabezado y navegación ocultos durante el foco, altura ajustada al viewport visible y restauración al cerrar el teclado. Se aplica a edición y adición de texto. Requiere prueba real en Android.
