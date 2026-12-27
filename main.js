@@ -263,6 +263,14 @@ const LIBRARY = [
 function libraryPath(path, root) {
   return path.startsWith(root + "/") && !path.slice(root.length + 1).split("/").some(p => /^(\.|adjuntos$|informes$|11_adjuntos$)/i.test(p));
 }
+function healthFolder(vault) {
+  // Prefer the current clinical archive until it has actually been moved.
+  if (vault.getAbstractFileByPath("04_areas/salud") instanceof TFolder) return "04_areas/salud";
+  return "400_salud";
+}
+function directLibraryChildren(folder, root) {
+  return folder.children.filter(f=>libraryPath(f.path,root)&&((f instanceof TFolder)||(f instanceof TFile&&f.extension==="md"))).sort((a,b)=>Number(b instanceof TFolder)-Number(a instanceof TFolder)||a.name.localeCompare(b.name,"es",{numeric:true}));
+}
 function linkedEntries(rows, target, resolve) {
   const hits = [];
   for (const r of rows) {
@@ -774,8 +782,7 @@ class DiaryView extends ItemView {
     p.createEl("h2", {text:"Mi espacio personal"});
     p.createDiv({cls:"dp-muted",text:"Navegá por las carpetas de tu bóveda."});
     const vault=this.app.vault;
-    const newHealth=vault.getAbstractFileByPath("400_salud");
-    const healthRoot=newHealth instanceof TFolder?"400_salud":"04_areas/salud";
+    const healthRoot=healthFolder(vault);
     const categories=p.createDiv("dp-library-grid");
     const roots=[...LIBRARY,["Salud",healthRoot,"heart-pulse"]];
     for(const [label,root,icon] of roots){
@@ -800,7 +807,7 @@ class DiaryView extends ItemView {
     if(!(folder instanceof TFolder)){p.createDiv({cls:"dp-muted",text:"La carpeta no existe todavía."});return;}
     const input=p.createEl("input",{attr:{type:"search",placeholder:"Filtrar esta carpeta…","aria-label":"Filtrar carpeta"}});
     const list=p.createDiv();
-    const children=folder.children.filter(f=>libraryPath(f.path,this.libraryRoot)&&((f instanceof TFolder)||(f instanceof TFile&&f.extension==="md"))).sort((a,b)=>Number(b instanceof TFolder)-Number(a instanceof TFolder)||a.name.localeCompare(b.name,"es",{numeric:true}));
+    const children=directLibraryChildren(folder,this.libraryRoot);
     const draw=()=>{
       list.empty();
       const q=fold(input.value.trim());
