@@ -270,7 +270,7 @@ function shortDate(d) {
       : fmtDate(d, { day: "numeric", month: "short", year: "numeric" });
 }
 function titleOf(r) {
-  return String(r.fm.titulo || r.fm.title || "").trim();
+  return String(r.fm.titulo || r.fm.title || (!r.date ? r.file.basename : "")).trim();
 }
 function action(p, label, icon, fn, cls = "") {
   const b = button(p, label, icon, fn, cls);
@@ -433,7 +433,7 @@ class DiaryView extends ItemView {
   async onOpen() {
     const changed = (f, old) => {
       const root = this.plugin.folder() + "/";
-      if (f.path.startsWith(root) || old?.startsWith?.(root)) this.invalidate();
+      if ([f.path, old].some(p => typeof p === "string" && (p.startsWith(root) || p.startsWith("01_diario/")))) this.invalidate();
     };
     for (const evt of ["create", "modify", "delete", "rename"])
       this.registerEvent(this.app.vault.on(evt, changed));
@@ -540,9 +540,10 @@ class DiaryView extends ItemView {
     const ticket = ++this.ticket,
       changeId = this.changeId;
     try {
-      const rows = await this.loadRows();
+      const [rows, searchRows] = await Promise.all([this.loadRows(), this.loadRows(true)]);
       if (ticket !== this.ticket || !input.isConnected) return;
       this.rows = rows;
+      this.searchRows = searchRows;
       this.stale = changeId !== this.changeId;
       this.buildFilters();
       this.refreshResults();
@@ -550,11 +551,11 @@ class DiaryView extends ItemView {
       new Notice("No se pudo actualizar el diario. " + e.message);
     }
   }
-  async loadRows() {
+  async loadRows(search = false) {
     const root = this.plugin.folder();
     const files = this.app.vault
       .getMarkdownFiles()
-      .filter((f) => f.path.startsWith(root + "/") && validDate(f.basename));
+      .filter((f) => search ? f.path.startsWith("01_diario/") && !f.path.split("/").slice(1,-1).some(p => /^(informes|adjuntos)$/i.test(p)) : f.path.startsWith(root + "/") && validDate(f.basename));
     const rows = await Promise.all(
       files.map(async (file) => {
         const raw =
@@ -563,7 +564,7 @@ class DiaryView extends ItemView {
         return {
           file,
           raw,
-          date: file.basename,
+          date: validDate(file.basename) ? file.basename : "",
           fm: this.app.metadataCache.getFileCache(file)?.frontmatter || {},
         };
       }),
@@ -576,9 +577,10 @@ class DiaryView extends ItemView {
   async reload() {
     const ticket = ++this.ticket,
       changeId = this.changeId;
-    const rows = await this.loadRows();
+    const [rows, searchRows] = await Promise.all([this.loadRows(), this.loadRows(true)]);
     if (ticket !== this.ticket) return;
     this.rows = rows;
+      this.searchRows = searchRows;
     this.stale = changeId !== this.changeId;
     this.render();
   }
@@ -749,8 +751,9 @@ class DiaryView extends ItemView {
       const sub = hit?.p.time || hit?.p.label;
       b.createSpan({
         cls: "dp-date",
-        text: shortDate(r.date) + (sub ? "  ·  " + sub : ""),
+        text: (r.date ? shortDate(r.date) : r.file.basename) + (sub ? "  ·  " + sub : ""),
       });
+      if (!r.file.path.startsWith(this.plugin.folder()+"/")) b.createSpan({cls:"dp-muted",text:r.file.parent?.path || r.file.path});
       if (titleOf(r) && hit?.p.label !== "Título")
         b.createEl("strong", { text: titleOf(r) });
       const excerpt = b.createSpan({ cls: "dp-excerpt" });
@@ -774,7 +777,7 @@ class DiaryView extends ItemView {
     const input = (this.searchInput = bar.createEl("input", {
       attr: {
         type: "search",
-        placeholder: "Buscar palabra o frase…",
+        placeholder: "Buscar en todo el diario…",
         "aria-label": "Buscar en el diario",
         autocomplete: "off",
         enterkeyhint: "search",
@@ -825,12 +828,12 @@ class DiaryView extends ItemView {
         };
       }
       for (const [key, label, values] of [
-        ["mood", "Ánimo", this.rows.map(mood)],
-        ["tag", "Etiqueta", this.rows.flatMap((r) => arr(r.fm.tags))],
+        ["mood", "Ánimo", (this.searchRows || this.rows).map(mood)],
+        ["tag", "Etiqueta", (this.searchRows || this.rows).flatMap((r) => arr(r.fm.tags))],
         [
           "category",
           "Categoría",
-          this.rows.map((r) => String(r.fm.categoria || r.fm.category || "")),
+          (this.searchRows || this.rows).map((r) => String(r.fm.categoria || r.fm.category || "")),
         ],
       ]) {
         const s = form.createEl("label", { text: label }).createEl("select");
@@ -870,7 +873,7 @@ class DiaryView extends ItemView {
     };
     this.refreshResults = () => {
       const q = fold(this.query.trim());
-      const rows = this.rows.filter(
+      const rows = (this.searchRows || this.rows).filter(
         (r) =>
           (!this.from || r.date >= this.from) &&
           (!this.to || r.date <= this.to) &&
@@ -941,7 +944,7 @@ class DiaryView extends ItemView {
       button(bar, "Abrir nota original", "file-text", () =>
         this.app.workspace.getLeaf(true).openFile(r.file),
       );
-    p.createEl("h2", { text: labelDate(r.date) });
+    p.createEl("h2", { text: r.date ? labelDate(r.date) : r.file.basename });
     if (titleOf(r) && !(q && matches(titleOf(r), q, whole).length))
       p.createEl("h3", { text: titleOf(r) });
     const meta = [
@@ -955,8 +958,8 @@ class DiaryView extends ItemView {
       p.createDiv({ cls: "dp-muted", text: meta.join("  ·  ") });
     if (!q) {
       const nav=p.createDiv("dp-reading-nav");
-      const older=this.rows.find(x=>x.date<r.date);
-      const newer=[...this.rows].reverse().find(x=>x.date>r.date);
+      const older=r.date && this.rows.find(x=>x.date<r.date);
+      const newer=r.date && [...this.rows].reverse().find(x=>x.date>r.date);
       const prev=action(nav,"Día anterior","chevron-left",()=>this.read(older));
       const next=action(nav,"Día siguiente","chevron-right",()=>this.read(newer));
       prev.disabled=!older;next.disabled=!newer;
@@ -1309,7 +1312,7 @@ class DiaryView extends ItemView {
     const prefix = original.slice(0, original.length - content.length);
     this.resetMain();
     const p = this.main.createDiv("dp-page");
-    p.createEl("h3", { text: "Editar · " + labelDate(r.date) });
+    p.createEl("h3", { text: "Editar · " + (r.date ? labelDate(r.date) : r.file.basename) });
     const area = p.createEl("textarea", {
       attr: { rows: "14", "aria-label": "Contenido Markdown" },
     });
