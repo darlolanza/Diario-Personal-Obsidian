@@ -709,3 +709,32 @@
 .dp-bento:not(:has(.dp-memories)) .dp-journal {grid-column:1/-1}
 .dp-root button.dp-stat {grid-template-rows:auto minmax(2.7em,auto)}
 .dp-root .dp-stat span {align-self:start}
+
+/* Global mobile keyboard layout: one scroll surface while typing. */
+@media (max-width:768px), (hover:none) and (pointer:coarse) {
+  .dp-root.dp-keyboard {
+    display:block;
+    height:var(--dp-visible-height,100%);
+    max-height:var(--dp-visible-height,100%);
+    min-height:0;
+    overflow-y:auto;
+    overflow-x:hidden;
+    scroll-padding-block:12px 24px;
+    overscroll-behavior:contain;
+  }
+  .dp-root.dp-keyboard > .dp-main {
+    height:auto;
+    max-height:none;
+    overflow:visible;
+    padding-bottom:24px;
+  }
+  .dp-root.dp-keyboard > .dp-head,
+  .dp-root.dp-keyboard > .dp-nav {display:none}
+  .dp-root.dp-keyboard :is(.dp-search,.dp-hits,.dp-actions) {
+    position:static;
+  }
+  .dp-root.dp-keyboard :is(input,textarea,select) {
+    font-size:16px;
+    scroll-margin-block:12px 24px;
+  }
+}
