@@ -827,17 +827,17 @@ class DiaryView extends ItemView {
       }
       if (this.followingLink) return;
       this.followingLink = true;
-      Promise.resolve(this.libraryNote(dest)).catch(e => new Notice(e.message || String(e)))
+      Promise.resolve(this.libraryNote(dest, () => this.libraryNote(source))).catch(e => new Notice(e.message || String(e)))
         .finally(() => { this.followingLink = false; });
     }, true);
   }
-  async libraryNote(file) {
+  async libraryNote(file, back = () => this.exploreRefresh()) {
     if(!this.leaveDraft())return;
     this.resetMain();
     const p=this.main.createDiv("dp-page");
     const id=this.viewId;
     const bar=p.createDiv("dp-row dp-tools");
-    action(bar,"Volver","arrow-left",()=>this.exploreRefresh());
+    action(bar,"Volver","arrow-left",back);
     action(bar,"Abrir nota original","file-text",()=>this.app.workspace.getLeaf(true).openFile(file));
     p.createEl("h2",{text:file.basename});
     p.createDiv({cls:"dp-muted",text:file.path});
