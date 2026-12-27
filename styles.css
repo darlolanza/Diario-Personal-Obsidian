@@ -1,5 +1,5 @@
 .dp-root {
-  --dp-accent: #196657;
+  --dp-accent: #245fae;
   --dp-on: #fff;
   --dp-tint: color-mix(
     in srgb,
@@ -22,8 +22,8 @@
   overflow-wrap: anywhere;
 }
 .theme-dark .dp-root {
-  --dp-accent: #8edbc1;
-  --dp-on: #102d27;
+  --dp-accent: #82b6ff;
+  --dp-on: #102746;
 }
 .dp-root.dp-serif {
   --dp-reading: Georgia, "Noto Serif", "Times New Roman", serif;
@@ -643,10 +643,10 @@
   height: 22px;
 }
 .dp-root .dp-stat:first-child {
-  background: color-mix(in srgb, #59c4a2 17%, var(--dp-panel));
+  background: color-mix(in srgb, #82b6ff 17%, var(--dp-panel));
 }
 .dp-root .dp-stat:last-child {
-  background: color-mix(in srgb, #a690ee 18%, var(--dp-panel));
+  background: color-mix(in srgb, #729cdb 18%, var(--dp-panel));
 }
 .dp-root .dp-stat:hover {
   box-shadow: inset 0 0 0 1px var(--dp-accent);
@@ -737,4 +737,40 @@
     font-size:16px;
     scroll-margin-block:12px 24px;
   }
+}
+
+/* Calendar: outlined cells and a bottom activity indicator. */
+.dp-root .dp-calendar button {
+  border:1px solid var(--dp-line);
+  border-radius:8px;
+}
+.dp-root .dp-calendar .dp-recorded {
+  border-color:color-mix(in srgb,var(--dp-accent) 55%,var(--dp-line));
+  padding-bottom:5px;
+}
+.dp-root .dp-calendar .dp-recorded:after {
+  left:20%;
+  right:20%;
+  bottom:4px;
+  width:auto;
+  height:3px;
+  border-radius:2px;
+  background:var(--dp-accent);
+}
+.dp-root .dp-calendar button[aria-pressed="true"] {
+  background:var(--dp-tint);
+  color:var(--dp-accent);
+  border-color:var(--dp-accent);
+  box-shadow:inset 0 0 0 1px var(--dp-accent);
+}
+/* Keep the last control above Obsidian's floating mobile toolbar. */
+.is-mobile .dp-root:not(.dp-keyboard) {
+  --dp-bottom-clearance:calc(96px + env(safe-area-inset-bottom, 0px));
+}
+.is-mobile .dp-root:not(.dp-keyboard) > .dp-main {
+  padding-bottom:var(--dp-bottom-clearance);
+  scroll-padding-bottom:var(--dp-bottom-clearance);
+}
+.is-mobile .dp-root:not(.dp-keyboard) .dp-actions {
+  position:static;
 }
