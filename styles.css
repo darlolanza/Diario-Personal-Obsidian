@@ -841,3 +841,6 @@
 .dp-root button.dp-library-tile .dp-muted {margin-left:auto}
 .dp-root .dp-nav {overflow-x:auto;min-width:0}
 .dp-root .dp-nav button {flex-shrink:0}
+
+.dp-root button.dp-folder-row {display:flex;flex-direction:row;align-items:center;gap:10px;text-align:left;min-height:44px}
+.dp-root .dp-folder-chevron {margin-left:auto;display:flex;align-items:center;color:var(--text-muted)}
