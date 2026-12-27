@@ -806,13 +806,38 @@ class DiaryView extends ItemView {
     this.resetMain();
     this.explore(this.main.createDiv("dp-page"));
   }
-  async libraryNote(file) {
+  // Control internal links before the native renderer can open another workspace leaf.
+  bindPreviewLinks(el, source) {
+    el.addEventListener("click", (event) => {
+      const link = event.target?.closest?.("a.internal-link");
+      if (!link || !el.contains(link)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const target = link.getAttribute("data-href") || link.getAttribute("href") || "";
+      const path = target.split("#")[0];
+      const dest = path ? this.app.metadataCache.getFirstLinkpathDest(path, source.path) : source;
+      if (!dest) {
+        new Notice("La nota vinculada no existe: " + target);
+        return;
+      }
+      if (dest.extension !== "md") {
+        Promise.resolve(this.app.workspace.openLinkText(target, source.path, false))
+          .catch(e => new Notice(e.message || String(e)));
+        return;
+      }
+      if (this.followingLink) return;
+      this.followingLink = true;
+      Promise.resolve(this.libraryNote(dest, () => this.libraryNote(source))).catch(e => new Notice(e.message || String(e)))
+        .finally(() => { this.followingLink = false; });
+    }, true);
+  }
+  async libraryNote(file, back = () => this.exploreRefresh()) {
     if(!this.leaveDraft())return;
     this.resetMain();
     const p=this.main.createDiv("dp-page");
     const id=this.viewId;
     const bar=p.createDiv("dp-row dp-tools");
-    action(bar,"Volver","arrow-left",()=>this.exploreRefresh());
+    action(bar,"Volver","arrow-left",back);
     action(bar,"Abrir nota original","file-text",()=>this.app.workspace.getLeaf(true).openFile(file));
     p.createEl("h2",{text:file.basename});
     p.createDiv({cls:"dp-muted",text:file.path});
@@ -821,6 +846,7 @@ class DiaryView extends ItemView {
     this.preview=new Component();
     this.preview.load();
     const rendered=p.createDiv("markdown-rendered dp-prose");
+    this.bindPreviewLinks(rendered,file);
     await MarkdownRenderer.render(this.app,body(raw),rendered,file.path,this.preview);
     if(id!==this.viewId)return;
     p.createEl("h3",{text:"Menciones en el diario"});
@@ -1064,10 +1090,12 @@ class DiaryView extends ItemView {
       prev.disabled=!older;next.disabled=!newer;
       this.preview = new Component();
       this.preview.load();
+      const rendered = p.createDiv("markdown-rendered dp-prose");
+      this.bindPreviewLinks(rendered,r.file);
       await MarkdownRenderer.render(
         this.app,
         body(raw),
-        p.createDiv("markdown-rendered dp-prose"),
+        rendered,
         r.file.path,
         this.preview,
       );
