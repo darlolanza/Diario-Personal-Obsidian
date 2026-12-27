@@ -40,3 +40,19 @@ test("Salud mantiene ruta anterior hasta que se traslade",()=>{
  assert.equal(h.healthFolder({getAbstractFileByPath:p=>p==="04_areas/salud"?old:next}),"04_areas/salud");
  assert.equal(h.healthFolder({getAbstractFileByPath:p=>p==="400_salud"?next:null}),"400_salud");
 });
+
+test("Salud abre el dashboard existente de Historia Clínica",async()=>{
+ const fn=vm.runInContext("DiaryView.prototype.openHealthDashboard",ctx);
+ let calls=[];
+ const plugin={activateView:async()=>calls.push("open")};
+ const view={leaveDraft:()=>true,app:{plugins:{getPlugin:id=>{assert.equal(id,"historia-clinica");return plugin;}},workspace:{getLeavesOfType:id=>{assert.equal(id,"historia-clinica-view");return [{view:{openSummarySection:tab=>calls.push(tab)}}];}}}};
+ await fn.call(view);
+ assert.deepEqual(calls,["open","overview"]);
+ assert.equal(view.openingHealth,false);
+});
+test("Salud respeta borradores sin guardar",async()=>{
+ const fn=vm.runInContext("DiaryView.prototype.openHealthDashboard",ctx);
+ const view={leaveDraft:()=>false};
+ await fn.call(view);
+ assert.equal(view.openingHealth,undefined);
+});

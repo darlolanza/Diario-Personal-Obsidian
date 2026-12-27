@@ -778,6 +778,21 @@ class DiaryView extends ItemView {
       this.cards(p, recent);
     }
   }
+  async openHealthDashboard() {
+    if(!this.leaveDraft() || this.openingHealth)return;
+    this.openingHealth=true;
+    try {
+      const plugin=this.app.plugins?.getPlugin?.("historia-clinica");
+      if(!plugin || typeof plugin.activateView!=="function"){
+        new Notice("Activá el complemento Historia Clínica para abrir su panel.");
+        return;
+      }
+      await plugin.activateView();
+      const view=this.app.workspace.getLeavesOfType("historia-clinica-view")[0]?.view;
+      if(view && typeof view.openSummarySection==="function")view.openSummarySection("overview");
+    }catch(e){new Notice("No se pudo abrir Historia Clínica: "+(e.message||String(e)));}
+    finally{this.openingHealth=false;}
+  }
   explore(p) {
     p.createEl("h2", {text:"Mi espacio personal"});
     p.createDiv({cls:"dp-muted",text:"Navegá por las carpetas de tu bóveda."});
@@ -786,7 +801,7 @@ class DiaryView extends ItemView {
     const categories=p.createDiv("dp-library-grid");
     const roots=[...LIBRARY,["Salud",healthRoot,"heart-pulse"]];
     for(const [label,root,icon] of roots){
-      const b=action(categories,label,icon,()=>{this.libraryRoot=root;this.libraryFolder=root;this.exploreRefresh();},"dp-library-tile");
+      const b=action(categories,label,icon,()=>{if(label==="Salud")return this.openHealthDashboard();this.libraryRoot=root;this.libraryFolder=root;this.exploreRefresh();},"dp-library-tile");
       b.setAttribute("aria-pressed",String(this.libraryRoot===root));
     }
     if(!this.libraryRoot)return;
