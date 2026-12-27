@@ -247,7 +247,32 @@ const SECTIONS = [
   ["Historial", "history"],
   ["Calendario", "calendar"],
   ["Resumen", "chart-column"],
+  ["Explorar", "folder-open"],
 ];
+const LIBRARY = [
+  ["Bandeja", "00_inbox", "inbox"],
+  ["Notas", "01_diario/00_notas", "notebook-pen"],
+  ["Conceptos", "01_diario/01_personal/Notas", "network"],
+  ["Bitácora", "01_diario/02_bitacora", "book-open"],
+  ["Proyectos", "02_proyectos", "briefcase"],
+  ["Objetivos", "03_objetivos", "target"],
+  ["Áreas", "04_areas", "layers"],
+  ["Recursos", "05_recursos", "library"],
+  ["Personas", "06_personas", "users"],
+];
+function libraryPath(path, root) {
+  return path.startsWith(root + "/") && !path.slice(root.length + 1).split("/").some(p => /^(\.|adjuntos$|informes$|11_adjuntos$)/i.test(p));
+}
+function linkedEntries(rows, target, resolve) {
+  const hits = [];
+  for (const r of rows) {
+    for (const e of pieces(r)) {
+      const links = [...e.text.matchAll(/(?<!!)\[\[([^\]\n]+)\]\]/g)];
+      if (links.some(m => resolve(m[1].split("|")[0].split("#")[0], r.file.path) === target)) hits.push({r,e});
+    }
+  }
+  return hits;
+}
 const fmtDate = (date, opts) =>
   new Intl.DateTimeFormat("es-AR", { ...opts, timeZone: "UTC" }).format(
     new Date(date + "T00:00:00Z"),
@@ -636,6 +661,7 @@ class DiaryView extends ItemView {
     if (this.section === "Historial") this.historyPage(p);
     if (this.section === "Calendario") this.calendar(p);
     if (this.section === "Resumen") this.summary(p);
+    if (this.section === "Explorar") this.explore(p);
   }
   home(grid) {
     grid.addClass("dp-wide");
@@ -715,6 +741,9 @@ class DiaryView extends ItemView {
         "dp-link",
       );
     } else this.cards(journal, rows);
+    const library = grid.createDiv("dp-tile");
+    library.createEl("h3", {text:"Mi espacio personal"});
+    action(library,"Explorar la bóveda","folder-open",()=>this.go("Explorar"),"dp-link");
     const prevMonth = monthShift(now, -1).slice(0, 7);
     const memories = this.rows
       .filter(
@@ -740,6 +769,76 @@ class DiaryView extends ItemView {
       action(head, "Ver todos", null, () => this.go("Historial"), "dp-link");
       this.cards(p, recent);
     }
+  }
+  explore(p) {
+    p.createEl("h2", {text:"Mi espacio personal"});
+    p.createDiv({cls:"dp-muted",text:"Explorá las notas existentes sin duplicarlas."});
+    const categories = p.createDiv("dp-library-grid");
+    for (const [label, root, icon] of LIBRARY) {
+      const count = this.app.vault.getMarkdownFiles().filter(f=>libraryPath(f.path,root)).length;
+      const b = action(categories,label,icon,()=>{this.libraryRoot=root;this.exploreRefresh();},"dp-library-tile");
+      b.createSpan({cls:"dp-muted",text:String(count)});
+      b.setAttribute("aria-pressed",String(this.libraryRoot===root));
+    }
+    if (!this.libraryRoot) return;
+    const category = LIBRARY.find(x=>x[1]===this.libraryRoot);
+    if (!category) return;
+    p.createEl("h3",{text:category[0]});
+    const input = p.createEl("input",{attr:{type:"search",placeholder:"Filtrar por nombre o ruta…","aria-label":"Filtrar notas"}});
+    const list = p.createDiv();
+    const files = this.app.vault.getMarkdownFiles().filter(f=>libraryPath(f.path,this.libraryRoot)).sort((a,b)=>a.path.localeCompare(b.path,"es"));
+    let limit=60;
+    const draw=()=>{
+      list.empty();
+      const q=fold(input.value.trim());
+      const matches=files.filter(f=>!q||fold(f.path).includes(q));
+      for(const f of matches.slice(0,limit)){
+        const b=button(list,f.basename,null,()=>this.libraryNote(f),"dp-card");
+        b.createSpan({cls:"dp-muted",text:f.parent?.path||f.path});
+      }
+      if(!matches.length) list.createDiv({cls:"dp-muted",text:"No hay notas que coincidan."});
+      if(matches.length>limit) action(list,"Mostrar más",null,()=>{limit+=60;draw();},"dp-link");
+    };
+    input.oninput=()=>{limit=60;draw();};
+    draw();
+  }
+  exploreRefresh() {
+    this.resetMain();
+    this.explore(this.main.createDiv("dp-page"));
+  }
+  async libraryNote(file) {
+    if(!this.leaveDraft())return;
+    this.resetMain();
+    const p=this.main.createDiv("dp-page");
+    const id=this.viewId;
+    const bar=p.createDiv("dp-row dp-tools");
+    action(bar,"Volver","arrow-left",()=>this.exploreRefresh());
+    action(bar,"Abrir nota original","file-text",()=>this.app.workspace.getLeaf(true).openFile(file));
+    p.createEl("h2",{text:file.basename});
+    p.createDiv({cls:"dp-muted",text:file.path});
+    const raw=await this.app.vault.read(file);
+    if(id!==this.viewId)return;
+    this.preview=new Component();
+    this.preview.load();
+    const rendered=p.createDiv("markdown-rendered dp-prose");
+    await MarkdownRenderer.render(this.app,body(raw),rendered,file.path,this.preview);
+    if(id!==this.viewId)return;
+    p.createEl("h3",{text:"Menciones en el diario"});
+    const rows=await this.loadRows();
+    if(id!==this.viewId)return;
+    const hits=linkedEntries(rows,file.path,(link,source)=>this.app.metadataCache.getFirstLinkpathDest(link,source)?.path);
+    if(!hits.length)p.createDiv({cls:"dp-muted",text:"Todavía no hay menciones vinculadas."});
+    const list=p.createDiv();
+    let limit=40;
+    const draw=()=>{
+      list.empty();
+      for(const {r,e} of hits.slice(0,limit)){
+        const b=button(list,r.date+(e.time?" · "+e.time:""),null,()=>this.read(r),"dp-card");
+        b.createSpan({cls:"dp-excerpt",text:e.text.trim().slice(0,300)});
+      }
+      if(hits.length>limit)action(list,"Mostrar más",null,()=>{limit+=40;draw();},"dp-link");
+    };
+    draw();
   }
   cards(p, rows, q = "") {
     for (const r of rows) {
