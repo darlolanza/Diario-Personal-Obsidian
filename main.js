@@ -1497,17 +1497,6 @@ class DiarySettings extends PluginSettingTab {
     new Setting(this.containerEl).setName(
       "Diario Personal · v" + this.plugin.manifest.version,
     );
-    new Setting(this.containerEl)
-      .setName("Tipografía con serifas")
-      .setDesc("Usar una tipografía de libro en títulos y lectura.")
-      .addToggle((t) =>
-        t.setValue(this.plugin.settings.serif === true).onChange(async (v) => {
-          this.plugin.settings.serif = v;
-          for (const leaf of this.app.workspace.getLeavesOfType(VIEW))
-            leaf.view.contentEl?.toggleClass("dp-serif", v);
-          await this.plugin.saveSettings();
-        }),
-      );
     for (const [key, label] of [
       ["root", "Carpeta raíz"],
       ["subfolder", "Subcarpeta personal"],
