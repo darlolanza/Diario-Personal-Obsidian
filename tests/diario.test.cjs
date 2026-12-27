@@ -16,3 +16,15 @@ test("menciones resuelven alias y ruta sin confundir homónimos",()=>{
  const result=h.linkedEntries(rows,"proyectos/Nombre.md",link=>link==="proyectos/Nombre"?"proyectos/Nombre.md":"otra/Nombre.md");
  assert.equal(result.length,1);assert.equal(result[0].e.time,"09:00");
 });
+
+test("wikilink interno interceptado antes de navegación nativa",async()=>{
+ const source={path:"01_diario/dia.md",extension:"md"},dest={path:"01_diario/Notas/Concepto.md",extension:"md"};
+ const fn=vm.runInContext("DiaryView.prototype.bindPreviewLinks",ctx);
+ let handler,opened,prevented=false,stopped=false;
+ const view={app:{metadataCache:{getFirstLinkpathDest:(p,s)=>p==="Concepto"&&s===source.path?dest:null}},libraryNote:async f=>{opened=f;}};
+ const link={getAttribute:k=>k==="data-href"?"Concepto":null};
+ const el={contains:()=>true,addEventListener:(name,cb,capture)=>{assert.equal(name,"click");assert.equal(capture,true);handler=cb;}};
+ fn.call(view,el,source);
+ handler({target:{closest:()=>link},preventDefault:()=>{prevented=true;},stopImmediatePropagation:()=>{stopped=true;}});
+ assert.equal(prevented,true);assert.equal(stopped,true);assert.equal(opened,dest);
+});
