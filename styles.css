@@ -798,3 +798,13 @@
 .dp-root .dp-activity button[data-level="2"] {background:color-mix(in srgb,var(--dp-fire) 32%,var(--dp-panel))}
 .dp-root .dp-activity button[data-level="3"] {background:var(--dp-fire);color:#101010}
 .dp-root .dp-meter > div > div {background:var(--dp-fire)}
+
+.dp-root:has(.dp-writing) > .dp-head,.dp-root:has(.dp-writing) > .dp-nav {display:none}
+.dp-root .dp-writing {max-width:760px;margin-inline:auto}
+.dp-root .dp-writing textarea {min-height:220px;font-family:Arial,sans-serif;font-size:17px;line-height:1.65;resize:vertical}
+.dp-root .dp-writing-tools,.dp-root .dp-reading-nav {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-block:12px}
+.dp-root .dp-writing-tools .dp-muted {margin-inline-end:auto}
+.dp-root .dp-writing-tools input[hidden] {display:none}
+.dp-root .dp-writing .dp-actions {display:flex;gap:8px;flex-wrap:wrap}
+.dp-root .dp-writing .dp-actions button:first-child {flex:1}
+.dp-root .dp-writing h3 {font-family:Arial,sans-serif}
