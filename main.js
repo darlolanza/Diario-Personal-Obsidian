@@ -954,6 +954,12 @@ class DiaryView extends ItemView {
     if (!q && meta.length)
       p.createDiv({ cls: "dp-muted", text: meta.join("  ·  ") });
     if (!q) {
+      const nav=p.createDiv("dp-reading-nav");
+      const older=this.rows.find(x=>x.date<r.date);
+      const newer=[...this.rows].reverse().find(x=>x.date>r.date);
+      const prev=action(nav,"Día anterior","chevron-left",()=>this.read(older));
+      const next=action(nav,"Día siguiente","chevron-right",()=>this.read(newer));
+      prev.disabled=!older;next.disabled=!newer;
       this.preview = new Component();
       this.preview.load();
       await MarkdownRenderer.render(
@@ -1360,7 +1366,12 @@ class DiaryView extends ItemView {
     if (this.main !== host || id !== this.viewId) return;
     this.resetMain();
     const p = this.main.createDiv("dp-page");
-    p.createEl("h3", { text: labelDate(date) });
+    p.addClass("dp-writing");
+    p.createEl("h3",{text:labelDate(date)});
+    const status=p.createDiv({cls:"dp-muted"});
+    const key="dp-draft:"+this.app.vault.getName()+":"+root+":"+date;
+    let storage,draft={};
+    try{storage=p.ownerDocument.defaultView.localStorage;draft=JSON.parse(storage.getItem(key)||"{}")||{};}catch(e){status.setText("Borrador no disponible");}
     if (previous !== null) {
       const history = p.createEl("details", { cls: "dp-compose-history" });
       history.createEl("summary", {
@@ -1374,12 +1385,12 @@ class DiaryView extends ItemView {
     const time = p
       .createEl("label", { cls: "dp-hour", text: "Hora" })
       .createEl("input", { attr: { type: "time", "aria-label": "Hora" } });
-    time.value = clock();
+    time.value = draft.time || clock();
     const area = p.createEl("textarea", {
       attr: {
         placeholder: "Escribí lo que quieras recordar…",
         "aria-label": "Texto del diario",
-        rows: "10",
+        rows: "12",
       },
     });
     this.editorLayout(area);
@@ -1411,9 +1422,41 @@ class DiaryView extends ItemView {
         };
       }
     }
+    area.value=typeof draft.text==="string"?draft.text:"";
+    for(const [k,v] of Object.entries(fields))v.value=draft.fields?.[k]||"";
+    const tools=p.createDiv("dp-writing-tools");
+    const count=tools.createSpan({cls:"dp-muted"});
+    const persist=()=>{
+      this.dirty=!!area.value||Object.values(fields).some(f=>!!f.value);
+      count.setText((area.value.trim()?area.value.trim().split(/\s+/).length:0)+" palabras");
+      try{
+        if(this.dirty)storage.setItem(key,JSON.stringify({text:area.value,time:time.value,fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]))}));
+        else storage.removeItem(key);
+        status.setText(this.dirty?"Borrador guardado en este dispositivo":"Sin borrador");
+      }catch(e){status.setText("No se pudo guardar el borrador");}
+    };
+    area.oninput=persist;time.onchange=persist;
+    for(const v of Object.values(fields))v.oninput=persist;
+    action(tools,"Dictar","mic",()=>{area.focus();new Notice("Usá el micrófono del teclado o el dictado del sistema.");});
+    const picker=tools.createEl("input",{attr:{type:"file",accept:"image/jpeg,image/png,image/webp,image/gif"}});
+    picker.hidden=true;
+    action(tools,"Foto","image-plus",()=>picker.click());
+    picker.onchange=async()=>{
+      const file=picker.files?.[0];if(!file)return;
+      const ext=({"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif"})[file.type];
+      if(!ext||file.size>20971520){new Notice("Elegí una imagen de hasta 20 MB.");return;}
+      this.saving=true;
+      try{
+        const folder=root+"/Adjuntos";await this.plugin.ensureFolder(folder);
+        const path=folder+"/"+date+"-"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+"."+ext;
+        await this.app.vault.createBinary(path,await file.arrayBuffer());
+        area.value+=(area.value?"\n\n":"")+"![["+path+"]]\n";persist();
+      }catch(e){new Notice(e.message)}finally{this.saving=false;picker.value="";}
+    };
+    persist();
     let busy = false;
     const actions = p.createDiv("dp-actions");
-    const save = button(actions, "Guardar", null, async () => {
+    const save = button(actions, "Guardar anotación", null, async () => {
       if (busy) return;
       if (!area.value.trim()) throw Error("Escribí algo antes de guardar.");
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time.value))
@@ -1428,6 +1471,7 @@ class DiaryView extends ItemView {
       save.disabled = true;
       try {
         await this.plugin.append(date, time.value, area.value, values);
+        try{storage.removeItem(key)}catch(e){new Notice("No se pudo limpiar el borrador local");}
         this.dirty = false;
         new Notice("Entrada guardada");
         this.section = date === today() ? "Hoy" : "Calendario";
@@ -1440,9 +1484,7 @@ class DiaryView extends ItemView {
         save.disabled = false;
       }
     });
-    button(actions, "Cancelar", null, () => {
-      if (this.leaveDraft()) this.render();
-    });
+    button(actions, "Salir", null, () => {if(this.saving)return;persist();this.dirty=false;this.render();});
   }
 }
 class DiarySettings extends PluginSettingTab {
