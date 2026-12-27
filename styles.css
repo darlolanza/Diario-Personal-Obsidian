@@ -774,3 +774,27 @@
 .is-mobile .dp-root:not(.dp-keyboard) .dp-actions {
   position:static;
 }
+
+/* Dual accent: blue for navigation, fire orange for actions and activity. */
+.dp-root {
+  --dp-fire: #ff5500;
+  --dp-fire-text: #b83b00;
+  --dp-fire-tint: color-mix(in srgb,var(--dp-fire) 10%,var(--dp-panel));
+}
+.theme-dark .dp-root { --dp-fire-text: #ff5500; }
+.dp-root button.dp-primary,
+.dp-root .dp-actions button:first-child,
+.dp-root button.dp-primary:hover,
+.dp-root .dp-actions button:first-child:hover {
+  background:var(--dp-fire);
+  color:#101010;
+}
+.dp-root .dp-calendar .dp-recorded:after { background:var(--dp-fire); }
+.dp-root .dp-stat:first-child strong {color:var(--dp-accent)}
+.dp-root .dp-stat:last-child {background:var(--dp-fire-tint)}
+.dp-root .dp-stat:last-child :is(strong,svg) {color:var(--dp-fire-text)}
+.dp-root .dp-stat:last-child:hover {box-shadow:inset 0 0 0 1px var(--dp-fire)}
+.dp-root .dp-activity button[data-level="1"] {background:var(--dp-fire-tint)}
+.dp-root .dp-activity button[data-level="2"] {background:color-mix(in srgb,var(--dp-fire) 32%,var(--dp-panel))}
+.dp-root .dp-activity button[data-level="3"] {background:var(--dp-fire);color:#101010}
+.dp-root .dp-meter > div > div {background:var(--dp-fire)}
