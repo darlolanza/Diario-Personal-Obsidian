@@ -1051,7 +1051,7 @@ class DiaryView extends ItemView {
       b.setAttribute("aria-pressed", String(d === this.day));
     }
     const footer = left.createDiv("dp-row");
-    footer.createSpan({ cls: "dp-muted", text: "• Con texto" });
+    footer.createSpan({ cls: "dp-muted", text: "━ Con texto" });
     action(
       footer,
       "Ir a hoy",
