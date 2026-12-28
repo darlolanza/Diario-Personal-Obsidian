@@ -493,6 +493,8 @@ class DiaryView extends ItemView {
       this.editorCleanup();
       this.editorCleanup = null;
     }
+    this.contentEl.removeClass("dp-full-focus");
+    this.contentEl.style.removeProperty("--dp-full-height");
     this.contentEl.removeClass("dp-editing");
     this.contentEl.removeClass("dp-keyboard");
     this.contentEl.style.removeProperty("--dp-visible-height");
@@ -513,9 +515,16 @@ class DiaryView extends ItemView {
         active.matches("textarea,input:not([type=button]):not([type=checkbox]):not([type=radio]),select,[contenteditable=true]");
       const height = vv?.height ?? w.innerHeight;
       if (root.querySelector(".dp-edit-full")) {
-        // Obsidian already resizes its workspace on Android. Do not subtract the keyboard twice.
         root.removeClass("dp-keyboard");
-        root.style.removeProperty("--dp-visible-height");
+        const top = root.getBoundingClientRect().top;
+        const visible = Math.floor((vv?.offsetTop ?? 0) + height - top);
+        if (mobile && focused && visible > 0) {
+          root.addClass("dp-full-focus");
+          root.style.setProperty("--dp-full-height", visible + "px");
+        } else {
+          root.removeClass("dp-full-focus");
+          root.style.removeProperty("--dp-full-height");
+        }
         return;
       }
       const keyboard = mobile && focused;

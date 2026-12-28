@@ -902,3 +902,35 @@
 .is-mobile .dp-root .dp-edit-full {
   padding-bottom:calc(112px + env(safe-area-inset-bottom, 0px));
 }
+
+/* Full editor: avoid nested scroll and percentage-height clipping by the mobile workspace. */
+.is-mobile .workspace-leaf-content:has(.dp-root.dp-full-focus) {overflow:visible}
+.is-mobile .dp-root.dp-editing:has(.dp-edit-full) {
+  display:block;
+  overflow-y:auto;
+  overflow-x:hidden;
+  box-sizing:border-box;
+  padding-bottom:0;
+}
+.is-mobile .dp-root.dp-editing:has(.dp-edit-full) > .dp-main {
+  display:block;
+  height:auto;
+  max-height:none;
+  overflow:visible;
+  padding:0;
+}
+.is-mobile .dp-root.dp-editing .dp-edit-full {min-height:0;padding-bottom:calc(120px + env(safe-area-inset-bottom, 0px))}
+.is-mobile .dp-root.dp-editing .dp-edit-full > textarea.dp-editor-area {display:block;min-height:55vh;flex:none;overflow:hidden}
+.is-mobile .dp-root.dp-full-focus:has(.dp-edit-full) {
+  position:fixed;
+  top:var(--header-height, 44px);
+  left:0;
+  right:0;
+  bottom:auto;
+  height:var(--dp-full-height, 100%);
+  max-height:none;
+  z-index:50;
+  background:var(--background-primary);
+  padding:8px 12px 0;
+}
+.is-mobile .dp-root.dp-full-focus .dp-edit-full {padding-bottom:calc(120px + env(safe-area-inset-bottom, 0px))}
