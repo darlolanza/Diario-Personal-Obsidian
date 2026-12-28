@@ -844,3 +844,68 @@
 
 .dp-root button.dp-folder-row {display:flex;flex-direction:row;align-items:center;gap:10px;text-align:left;min-height:44px}
 .dp-root .dp-folder-chevron {margin-left:auto;display:flex;align-items:center;color:var(--text-muted)}
+
+/* Full-note editor: consume the available height; keep the actions in the scroll flow. */
+.dp-root.dp-editing:has(.dp-edit-full) {
+  --dp-edit-footer-gap: 12px;
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  overflow:hidden;
+}
+.dp-root.dp-editing:has(.dp-edit-full) > .dp-main {
+  flex:1 1 0;
+  min-height:0;
+  height:auto;
+  max-height:none;
+  overflow-y:auto;
+  overflow-x:hidden;
+  overscroll-behavior-y:contain;
+  padding:0 4px var(--dp-edit-footer-gap);
+  scroll-padding-bottom:var(--dp-edit-footer-gap);
+}
+.dp-root .dp-edit-full {
+  display:flex;
+  flex-direction:column;
+  min-height:100%;
+  width:100%;
+  padding:0;
+  gap:10px;
+}
+.dp-root .dp-edit-full > h3 { flex:0 0 auto; margin:4px 0; }
+.dp-root.dp-editing .dp-edit-full > textarea.dp-editor-area,
+.dp-root.dp-editing.dp-keyboard .dp-edit-full > textarea.dp-editor-area {
+  flex:1 0 auto;
+  height:auto;
+  min-height:320px;
+  max-height:none;
+  width:100%;
+  margin:0;
+  padding:12px;
+  overflow-y:auto;
+  resize:none;
+  scroll-margin-block:0;
+}
+.dp-root .dp-edit-full > .dp-actions {
+  flex:0 0 auto;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  position:static;
+  margin:0;
+  padding:4px 0;
+}
+.is-mobile .dp-root.dp-editing:not(.dp-keyboard):has(.dp-edit-full) {
+  --dp-edit-footer-gap:calc(96px + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width:768px), (hover:none) and (pointer:coarse) {
+  .dp-root.dp-editing.dp-keyboard:has(.dp-edit-full) {
+    height:var(--dp-visible-height,100%);
+    max-height:var(--dp-visible-height,100%);
+    --dp-edit-footer-gap:16px;
+  }
+  .dp-root.dp-editing.dp-keyboard .dp-edit-full > textarea.dp-editor-area {
+    min-height:360px;
+  }
+}

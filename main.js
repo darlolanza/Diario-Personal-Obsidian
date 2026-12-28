@@ -522,7 +522,7 @@ class DiaryView extends ItemView {
       const visible = Math.floor((vv?.offsetTop ?? 0) + height - top);
       if (visible > 0) root.style.setProperty("--dp-visible-height", visible + "px");
       const rect = active.getBoundingClientRect();
-      if (rect.bottom > (vv?.offsetTop ?? 0) + height - 12 || rect.top < top)
+      if (!active.closest(".dp-edit-full") && (rect.bottom > (vv?.offsetTop ?? 0) + height - 12 || rect.top < top))
         active.scrollIntoView({block:"nearest", inline:"nearest"});
     };
     const schedule = () => {
@@ -1476,7 +1476,7 @@ class DiaryView extends ItemView {
     const content = body(original);
     const prefix = original.slice(0, original.length - content.length);
     this.resetMain();
-    const p = this.main.createDiv("dp-page");
+    const p = this.main.createDiv("dp-page dp-edit-full");
     p.createEl("h3", { text: "Editar · " + (r.date ? labelDate(r.date) : r.file.basename) });
     const area = p.createEl("textarea", {
       attr: { rows: "14", "aria-label": "Contenido Markdown" },

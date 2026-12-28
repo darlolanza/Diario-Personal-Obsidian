@@ -53,3 +53,7 @@ Corrección del editor móvil: una sola superficie de desplazamiento al escribir
 ### 0.2.3
 
 Tarjetas de entradas pulsables en toda su superficie, sin botón de libro separado. Al pulsar se abre la vista completa de la nota, con edición opcional. Previsualizaciones un 10 % más pequeñas y espaciado reducido. No cambia el contenido de las notas.
+
+## 0.5.4
+
+El editor de notas completas ocupa la altura disponible. En móvil, el teclado reduce el área visible sin imponer un máximo fijo al campo de texto; el contenedor permite desplazar hasta Guardar cambios y Cancelar. Se evita el desplazamiento automático del campo completo durante el foco para no impedir el desplazamiento manual. Pendiente de prueba en dispositivo.
