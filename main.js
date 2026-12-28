@@ -1117,7 +1117,6 @@ class DiaryView extends ItemView {
     bar.toggleClass("dp-hits", !!q);
     action(bar, "Volver", "arrow-left", () => this.render());
     if (q) button(bar, "Leer día", "book-open", () => this.read(r));
-    else action(bar, "Editar", "pencil", () => this.edit(r));
     if (!q)
       button(bar, "Abrir nota original", "file-text", () =>
         this.app.workspace.getLeaf(true).openFile(r.file),
