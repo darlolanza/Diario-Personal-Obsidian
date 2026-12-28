@@ -57,3 +57,7 @@ Tarjetas de entradas pulsables en toda su superficie, sin botón de libro separa
 ## 0.5.4
 
 El editor de notas completas ocupa la altura disponible. En móvil, el teclado reduce el área visible sin imponer un máximo fijo al campo de texto; el contenedor permite desplazar hasta Guardar cambios y Cancelar. Se evita el desplazamiento automático del campo completo durante el foco para no impedir el desplazamiento manual. Pendiente de prueba en dispositivo.
+
+## 0.5.5
+
+Editor completo con campo autoexpandible según el contenido y desplazamiento único de la página. Los botones quedan en el flujo normal con reserva inferior de 112 px más la zona segura del dispositivo. Se elimina el ajuste manual del viewport para este editor, evitando descontar dos veces el teclado de Android. Pendiente de prueba física.

@@ -845,11 +845,13 @@
 .dp-root button.dp-folder-row {display:flex;flex-direction:row;align-items:center;gap:10px;text-align:left;min-height:44px}
 .dp-root .dp-folder-chevron {margin-left:auto;display:flex;align-items:center;color:var(--text-muted)}
 
-/* Full-note editor: consume the available height; keep the actions in the scroll flow. */
+
+/* Full-note editor: one scrolling surface, with a growing textarea and safe footer. */
 .dp-root.dp-editing:has(.dp-edit-full) {
-  --dp-edit-footer-gap: 12px;
   display:flex;
   flex-direction:column;
+  height:100%;
+  max-height:100%;
   min-height:0;
   overflow:hidden;
 }
@@ -860,34 +862,31 @@
   max-height:none;
   overflow-y:auto;
   overflow-x:hidden;
+  padding:0 4px 0;
   overscroll-behavior-y:contain;
-  padding:0 4px var(--dp-edit-footer-gap);
-  scroll-padding-bottom:var(--dp-edit-footer-gap);
 }
 .dp-root .dp-edit-full {
   display:flex;
   flex-direction:column;
   min-height:100%;
   width:100%;
-  padding:0;
+  padding:0 0 16px;
   gap:10px;
 }
-.dp-root .dp-edit-full > h3 { flex:0 0 auto; margin:4px 0; }
-.dp-root.dp-editing .dp-edit-full > textarea.dp-editor-area,
-.dp-root.dp-editing.dp-keyboard .dp-edit-full > textarea.dp-editor-area {
+.dp-root .dp-edit-full > h3 {flex:none;margin:4px 0}
+.dp-root.dp-editing .dp-edit-full > textarea.dp-editor-area {
   flex:1 0 auto;
-  height:auto;
-  min-height:320px;
+  min-height:0;
   max-height:none;
   width:100%;
   margin:0;
   padding:12px;
-  overflow-y:auto;
+  overflow:hidden;
   resize:none;
   scroll-margin-block:0;
 }
 .dp-root .dp-edit-full > .dp-actions {
-  flex:0 0 auto;
+  flex:none;
   display:flex;
   flex-wrap:wrap;
   align-items:center;
@@ -896,16 +895,10 @@
   margin:0;
   padding:4px 0;
 }
-.is-mobile .dp-root.dp-editing:not(.dp-keyboard):has(.dp-edit-full) {
-  --dp-edit-footer-gap:calc(96px + env(safe-area-inset-bottom, 0px));
+.is-mobile .dp-root.dp-editing:has(.dp-edit-full) > .dp-main {
+  padding-bottom:0;
+  scroll-padding-bottom:calc(112px + env(safe-area-inset-bottom, 0px));
 }
-@media (max-width:768px), (hover:none) and (pointer:coarse) {
-  .dp-root.dp-editing.dp-keyboard:has(.dp-edit-full) {
-    height:var(--dp-visible-height,100%);
-    max-height:var(--dp-visible-height,100%);
-    --dp-edit-footer-gap:16px;
-  }
-  .dp-root.dp-editing.dp-keyboard .dp-edit-full > textarea.dp-editor-area {
-    min-height:360px;
-  }
+.is-mobile .dp-root .dp-edit-full {
+  padding-bottom:calc(112px + env(safe-area-inset-bottom, 0px));
 }

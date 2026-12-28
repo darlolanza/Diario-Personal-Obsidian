@@ -512,6 +512,12 @@ class DiaryView extends ItemView {
       const focused = !!active && root.contains(active) &&
         active.matches("textarea,input:not([type=button]):not([type=checkbox]):not([type=radio]),select,[contenteditable=true]");
       const height = vv?.height ?? w.innerHeight;
+      if (root.querySelector(".dp-edit-full")) {
+        // Obsidian already resizes its workspace on Android. Do not subtract the keyboard twice.
+        root.removeClass("dp-keyboard");
+        root.style.removeProperty("--dp-visible-height");
+        return;
+      }
       const keyboard = mobile && focused;
       root.toggleClass("dp-keyboard", keyboard);
       if (!keyboard) {
@@ -1483,9 +1489,29 @@ class DiaryView extends ItemView {
     });
     area.value = content;
     this.editorLayout(area);
+    const w = area.ownerDocument.defaultView;
+    let frame = 0;
+    const fit = () => {
+      area.style.height = "0px";
+      const border = area.offsetHeight - area.clientHeight;
+      area.style.height = Math.ceil(area.scrollHeight + border) + "px";
+    };
+    const scheduleFit = () => {
+      if (frame) w.cancelAnimationFrame(frame);
+      frame = w.requestAnimationFrame(() => { frame = 0; fit(); });
+    };
+    let width = -1;
+    const observer = new w.ResizeObserver(() => {
+      if (p.clientWidth !== width) { width = p.clientWidth; scheduleFit(); }
+    });
+    observer.observe(p);
+    this.editorCleanup = () => { observer.disconnect(); if (frame) w.cancelAnimationFrame(frame); };
     area.oninput = () => {
       this.dirty = area.value !== content;
+      fit();
     };
+    scheduleFit();
+    area.ownerDocument.fonts?.ready.then(() => { if (area.isConnected) scheduleFit(); });
     const actions = p.createDiv("dp-actions");
     button(actions, "Guardar cambios", null, async () => {
       if (this.saving) return;
