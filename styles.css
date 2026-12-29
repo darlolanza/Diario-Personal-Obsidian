@@ -934,3 +934,10 @@
   padding:8px 12px 0;
 }
 .is-mobile .dp-root.dp-full-focus .dp-edit-full {padding-bottom:calc(120px + env(safe-area-inset-bottom, 0px))}
+
+/* Acceso permanente a la bóveda, independiente del menú. */
+.dp-root .dp-head button.dp-explore-shortcut {flex:0 0 auto;background:#303030;color:var(--dp-fire,#ff6600);border-radius:12px;min-width:40px;min-height:40px;padding:8px;box-shadow:none}
+.dp-root .dp-head button.dp-explore-shortcut[aria-pressed="true"] {outline:1px solid var(--dp-fire,#ff6600);outline-offset:-1px}
+.dp-root .dp-head button.dp-brand {min-width:0;flex:1 1 auto;white-space:normal;line-height:1.15}
+.dp-root .dp-head button:not(.dp-brand) {flex-shrink:0}
+@container diary (max-width:350px) {.dp-root .dp-head button.dp-find {padding-inline:6px}.dp-root .dp-head button.dp-brand {font-size:.85em}}

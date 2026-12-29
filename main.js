@@ -247,7 +247,6 @@ const SECTIONS = [
   ["Historial", "history"],
   ["Calendario", "calendar"],
   ["Resumen", "chart-column"],
-  ["Explorar", "folder-open"],
 ];
 const LIBRARY = [
   ["Bandeja", "00_inbox", "inbox"],
@@ -666,6 +665,9 @@ class DiaryView extends ItemView {
       () => this.go("Historial", true),
       "dp-find",
     );
+    const exploreButton = button(head, "Explorar la bóveda", "folder-open", () => this.go("Explorar"));
+    exploreButton.addClass("dp-explore-shortcut");
+    exploreButton.setAttribute("aria-pressed", String(this.section === "Explorar"));
     button(head, "Mostrar u ocultar menú", "menu", async () => {
       this.plugin.settings.menu = !this.plugin.settings.menu;
       root.toggleClass("dp-hidden-nav", !this.plugin.settings.menu);
@@ -764,9 +766,6 @@ class DiaryView extends ItemView {
         "dp-link",
       );
     } else this.cards(journal, rows);
-    const library = grid.createDiv("dp-tile");
-    library.createEl("h3", {text:"Mi espacio personal"});
-    action(library,"Explorar la bóveda","folder-open",()=>this.go("Explorar"),"dp-link");
     const prevMonth = monthShift(now, -1).slice(0, 7);
     const memories = this.rows
       .filter(
