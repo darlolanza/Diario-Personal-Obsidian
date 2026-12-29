@@ -1677,6 +1677,27 @@ class DiaryView extends ItemView {
     area.oninput=persist;time.onchange=persist;
     for(const v of Object.values(fields))v.oninput=persist;
     action(tools,"Dictar","mic",()=>{area.focus();new Notice("Usá el micrófono del teclado o el dictado del sistema.");});
+    let locating=false;
+    action(tools,"Ubicación","map-pin",()=>{
+      if(locating)return;
+      const geo=p.ownerDocument.defaultView.navigator.geolocation;
+      if(!geo){new Notice("Geolocalización no disponible en Obsidian.");return;}
+      locating=true;
+      new Notice("Solicitando ubicación…");
+      const fail=e=>{locating=false;if(p.isConnected)new Notice(e.code===1?"Permiso de ubicación denegado o no disponible en Obsidian.":e.code===3?"Tiempo de espera agotado.":"No se pudo obtener la ubicación.");};
+      try{
+        geo.getCurrentPosition(pos=>{
+          locating=false;
+          if(!p.isConnected || this.saving)return;
+          const {latitude,longitude,accuracy}=pos.coords;
+          if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180){new Notice("Coordenadas no válidas.");return;}
+          const line="📍 "+latitude.toFixed(5)+", "+longitude.toFixed(5)+(Number.isFinite(accuracy)?" (precisión aprox. "+Math.round(accuracy)+" m)":"");
+          area.value+=(area.value.trim()?"\n\n":"")+line+"\n";
+          persist();
+          new Notice("Ubicación añadida al borrador.");
+        },fail,{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+      }catch(e){locating=false;new Notice("No se pudo solicitar la ubicación.");}
+    });
     const picker=tools.createEl("input",{attr:{type:"file",accept:"image/jpeg,image/png,image/webp,image/gif"}});
     picker.hidden=true;
     action(tools,"Foto","image-plus",()=>picker.click());
