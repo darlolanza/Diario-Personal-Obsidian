@@ -956,3 +956,20 @@
 .dp-root .dp-agenda-head{display:flex;align-items:center;justify-content:space-between;gap:8px;}
 .dp-root .dp-agenda-head h3{margin:0;}
 .dp-root .dp-agenda-head button{color:#83aff0;}
+
+/* Separate diary, agenda, selection and current day. */
+.dp-root .dp-calendar button.dp-recorded,
+.dp-root .dp-calendar button.dp-agenda-day{border-color:var(--dp-line);padding-bottom:5px;box-shadow:none;}
+.dp-root .dp-calendar button.dp-recorded:after,
+.dp-root .dp-calendar button.dp-agenda-day:before{content:"";position:absolute;bottom:4px;left:calc(50% - 7px);right:auto;width:14px;height:3px;border-radius:2px;pointer-events:none;}
+.dp-root .dp-calendar button.dp-recorded:after{background:#ff5500;}
+.dp-root .dp-calendar button.dp-agenda-day:before{background:#83aff0;}
+.dp-root .dp-calendar button.dp-recorded.dp-agenda-day:after{left:calc(50% - 15px);}
+.dp-root .dp-calendar button.dp-recorded.dp-agenda-day:before{left:calc(50% + 1px);}
+.dp-root .dp-calendar button[aria-pressed="true"],
+.dp-root .dp-home-calendar button.dp-range-middle[aria-pressed="true"]{background:var(--background-modifier-hover);color:var(--text-normal);border-color:var(--text-muted);box-shadow:none;font-weight:700;}
+.dp-root .dp-calendar button[aria-current="date"],
+.dp-root .dp-calendar button[aria-current="date"][aria-pressed="true"]{outline:2px solid var(--text-normal);outline-offset:-2px;box-shadow:none;color:var(--text-normal);}
+.dp-root .dp-legend-diary{color:#ff5500;}
+.dp-root .dp-legend-agenda{color:#83aff0;}
+.dp-root .dp-legend-today{color:var(--text-normal);}

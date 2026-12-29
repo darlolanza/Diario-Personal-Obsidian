@@ -874,7 +874,9 @@ class DiaryView extends ItemView {
       if(selected && d!==lo && d!==hi)b.addClass("dp-range-middle");
     }
     const footer=p.createDiv("dp-row dp-home-calendar-footer");
-    footer.createSpan({cls:"dp-muted",text:"━ Con texto"});
+    footer.createSpan({cls:"dp-legend-diary",text:"━ Diario"});
+    if(this.plugin.agenda.enabled && this.plugin.agenda.calendar)footer.createSpan({cls:"dp-legend-agenda",text:"━ Agenda"});
+    footer.createSpan({cls:"dp-legend-today",text:"□ Hoy"});
     action(footer,"Limpiar",null,()=>{this.homeRangeStart=null;this.homeRangeEnd=null;refresh();},"dp-link");
     action(footer,"Ir a hoy",null,()=>{this.homeMonth=now.slice(0,7)+"-01";this.homeRangeStart=null;this.homeRangeEnd=null;refresh();},"dp-link");
     const caption=lo?(lo===hi?labelDate(lo):shortDate(lo)+" – "+shortDate(hi)):fmtDate(this.homeMonth,{month:"long",year:"numeric"});
