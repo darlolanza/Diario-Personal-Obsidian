@@ -879,20 +879,20 @@ class DiaryView extends ItemView {
     action(footer,"Ir a hoy",null,()=>{this.homeMonth=now.slice(0,7)+"-01";this.homeRangeStart=null;this.homeRangeEnd=null;refresh();},"dp-link");
     const caption=lo?(lo===hi?labelDate(lo):shortDate(lo)+" – "+shortDate(hi)):fmtDate(this.homeMonth,{month:"long",year:"numeric"});
     p.createEl("h3",{text:caption,cls:"dp-home-range-title"});
-    p.createDiv({cls:"dp-muted",text:first&&!last?"Tocá otra fecha para seleccionar un intervalo, o la misma para confirmar.":"Tocá una fecha para seleccionar un día o iniciar un intervalo."});
+
     if(this.plugin.agenda.enabled && this.plugin.agenda.calendar){
       const panel=p.createDiv("dp-agenda");
-      this.agendaPanel(panel,lo||this.homeMonth,hi||dateShift(end,-1),"Google Calendar",grid);
+      this.agendaPanel(panel,lo||this.homeMonth,hi||dateShift(end,-1),"Agenda",grid);
     }
     const rows=this.rows.filter(r=>r.date && (lo?r.date>=lo && r.date<=hi:r.date>=this.homeMonth && r.date<end)).sort((a,b)=>b.date.localeCompare(a.date));
-    if(!rows.length)p.createEl("p",{cls:"dp-muted",text:"No hay anotaciones en este período."});
+    if(!rows.length)p.createEl("p",{cls:"dp-muted",text:"Sin anotaciones."});
     else this.cards(p,rows);
   }
   agendaPanel(panel,from,to,title,grid){
     const plugin=this.plugin;
     const draw=async(force=false)=>{
-      panel.empty();panel.createEl("h3",{text:title});
-      action(panel,"Actualizar","refresh-cw",()=>draw(true),"dp-link");
+      panel.empty();const head=panel.createDiv("dp-agenda-head");head.createEl("h3",{text:title});
+      button(head,"Actualizar agenda","refresh-cw",()=>draw(true));
       const content=panel.createDiv({cls:"dp-muted",text:"Consultando calendario…"});
       try{
         const data=await plugin.loadAgenda(force);
@@ -902,9 +902,9 @@ class DiaryView extends ItemView {
         if(grid)for(const b of grid.querySelectorAll("[data-agenda-day]")){
           const d=b.dataset.agendaDay;b.toggleClass("dp-agenda-day",data.events.some(e=>e.day<=d && (e.last>=d || e.day===d)));
         }
-        if(!events.length)content.createDiv({text:"Sin eventos individuales en este período."});
+        if(!events.length)content.createDiv({text:"Sin eventos individuales."});
         for(const e of events){const row=content.createDiv("dp-agenda-event");row.createSpan({text:(from!==to?shortDate(e.day)+" · ":"")+(e.time||"Todo el día"),cls:"dp-agenda-time"});row.createDiv({text:e.title});}
-        if(data.recurring)content.createDiv({text:"Prueba: las series recurrentes todavía no se expanden."});
+        
       }catch{if(content.isConnected)content.setText("No se pudo consultar el calendario. Revisá la conexión y la configuración.");}
     };draw();
   }
@@ -1838,7 +1838,7 @@ class DiarySettings extends PluginSettingTab {
       new Setting(this.containerEl).setName("Dirección secreta iCal").setDesc("No se guarda en la bóveda.").addText(t=>{
         t.inputEl.type="password";t.setValue(a.url||"").onChange(v=>plugin.setAgenda({url:v.trim()},false));
       }).addButton(b=>b.setButtonText("X").onClick(()=>{plugin.setAgenda({url:""});this.display();}));
-      new Setting(this.containerEl).setName("Probar conexión").addButton(b=>b.setButtonText("Probar").onClick(async()=>{try{const d=await plugin.loadAgenda(true);new Notice("Conexión correcta: "+d.events.length+" eventos individuales.");}catch{new Notice("No se pudo conectar. Revisá la dirección secreta.");}}));
+      new Setting(this.containerEl).setName("Probar conexión").setDesc("Versión experimental: las series recurrentes aún no se expanden.").addButton(b=>b.setButtonText("Probar").onClick(async()=>{try{const d=await plugin.loadAgenda(true);new Notice("Conexión correcta: "+d.events.length+" eventos individuales.");}catch{new Notice("No se pudo conectar. Revisá la dirección secreta.");}}));
       for(const [key,label] of [["today","Mostrar agenda de hoy"],["calendar","Mostrar eventos en el calendario"]])new Setting(this.containerEl).setName(label).addToggle(t=>t.setValue(a[key]).onChange(v=>plugin.setAgenda({[key]:v})));
     }
     new Setting(this.containerEl).setName(

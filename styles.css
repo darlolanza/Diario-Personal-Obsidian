@@ -952,3 +952,7 @@
 .dp-root .dp-agenda-event{padding:6px 0;border-bottom:1px solid var(--background-modifier-border);color:var(--text-normal);}
 .dp-root .dp-agenda-time{color:#83aff0;font-weight:600;display:block;}
 .dp-root .dp-calendar button.dp-agenda-day{box-shadow:inset 0 -3px #83aff0;}
+
+.dp-root .dp-agenda-head{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.dp-root .dp-agenda-head h3{margin:0;}
+.dp-root .dp-agenda-head button{color:#83aff0;}
