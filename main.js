@@ -22,7 +22,7 @@ function dpIcalUrl(s) {
 }
 function dpIcalParse(raw) {
   if(!/^BEGIN:VCALENDAR\s*$/m.test(raw.replace(/\r/g,"")))throw Error("Formato iCal inválido.");
-  const events=[];let e=null, recurring=0;
+  const events=[];let e=null, recurring=0, nested=0;
   const zone="America/Argentina/Buenos_Aires";
   const fmt=new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
   function stamp(v,k){
@@ -45,7 +45,7 @@ function dpIcalParse(raw) {
     return {day:p.year+"-"+p.month+"-"+p.day,time:p.hour+":"+p.minute};
   }
   for(const line of raw.replace(/\r\n/g,"\n").replace(/\n[ \t]/g,"").split("\n")){
-    if(line==="BEGIN:VEVENT"){e={};continue;}
+    if(line==="BEGIN:VEVENT"){e={};nested=0;continue;}
     if(line==="END:VEVENT"){
       if(e && e.STATUS!=="CANCELLED"){
         if(e.RRULE || e.RDATE)recurring++;
@@ -53,6 +53,9 @@ function dpIcalParse(raw) {
       }e=null;continue;
     }
     if(!e)continue;
+    if(line.startsWith("BEGIN:")){nested++;continue;}
+    if(line.startsWith("END:")){nested=Math.max(0,nested-1);continue;}
+    if(nested)continue;
     const i=line.indexOf(":");if(i<0)continue;
     const k=line.slice(0,i),v=line.slice(i+1),name=k.split(";")[0];
     if(name==="DTSTART")e.start=stamp(v,k);
