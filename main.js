@@ -899,15 +899,8 @@ class DiaryView extends ItemView {
     const web="https://calendar.google.com/calendar/u/0/r/day/"+day.replace(/-/g,"/");
     if(Platform.isAndroid && !webOnly){
       const ms=Date.parse(day+"T12:00:00-03:00");
-      const uri="content://com.android.calendar/time/"+ms;
-      const intent="intent://com.android.calendar/time/"+ms+"#Intent;scheme=content;action=android.intent.action.VIEW;end";
-      // Prefer the native Capacitor launcher when exposed by the host.
-      const launcher=window.Capacitor?.Plugins?.AppLauncher;
-      if(launcher && typeof launcher.openUrl==="function"){
-        launcher.openUrl({url:uri}).then(r=>{if(!r?.completed)new Notice("Android no pudo abrir el calendario nativo.");}).catch(()=>new Notice("Android no permite abrir el calendario nativo."));
-      }else{
-        try{window.open(intent,"_system");}catch{new Notice("Obsidian no permite abrir el calendario nativo.");}
-      }
+      const intent="intent://com.android.calendar/time/"+ms+"#Intent;scheme=content;action=android.intent.action.VIEW;package=com.google.android.calendar;end";
+      try{window.open(intent,"_system");}catch{new Notice("No se pudo abrir la aplicación Google Calendar.");}
     }else window.open(web,"_blank");
   }
   agendaPanel(panel,from,to,title,grid){
