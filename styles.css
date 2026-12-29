@@ -946,3 +946,9 @@
 .dp-root .dp-home-calendar button.dp-range-middle[aria-pressed="true"] {background:var(--dp-tint);box-shadow:none;border-color:var(--dp-accent);color:var(--dp-accent)}
 .dp-root .dp-home-calendar-footer {flex-wrap:wrap;justify-content:space-between;gap:4px}
 .dp-root .dp-home-range-title {margin-top:16px}
+
+/* Google Calendar experimental */
+.dp-root .dp-agenda{border-color:#6d9de0;}
+.dp-root .dp-agenda-event{padding:6px 0;border-bottom:1px solid var(--background-modifier-border);color:var(--text-normal);}
+.dp-root .dp-agenda-time{color:#83aff0;font-weight:600;display:block;}
+.dp-root .dp-calendar button.dp-agenda-day{box-shadow:inset 0 -3px #83aff0;}

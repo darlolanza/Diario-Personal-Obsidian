@@ -12,7 +12,56 @@ const {
   MarkdownRenderer,
   Component,
   stringifyYaml,
+  requestUrl,
 } = require("obsidian");
+// Experimental iCal reader: individual events only; no recurrence expansion.
+function dpIcalUrl(s) {
+  const u=new URL(s.trim());
+  if(u.protocol!=="https:" || u.hostname!=="calendar.google.com" || u.port || u.username || u.password || u.search || u.hash || !/^\/calendar\/ical\/[^/]+\/private-[^/]+\/basic\.ics$/.test(u.pathname)) throw Error("Usá la dirección secreta iCal de Google Calendar.");
+  return u.href;
+}
+function dpIcalParse(raw) {
+  if(!/^BEGIN:VCALENDAR\s*$/m.test(raw.replace(/\r/g,"")))throw Error("Formato iCal inválido.");
+  const events=[];let e=null, recurring=0;
+  const zone="America/Argentina/Buenos_Aires";
+  const fmt=new Intl.DateTimeFormat("en-CA",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+  function stamp(v,k){
+    const a=/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(v);
+    if(!a)return null;
+    const day=a[1]+"-"+a[2]+"-"+a[3];
+    if(!validDate(day))return null;
+    if(!a[4])return {day,time:"",all:true};
+    if(!a[7] && !k.includes("TZID="))return {day,time:a[4]+":"+a[5]};
+    let ms=Date.UTC(+a[1],+a[2]-1,+a[3],+a[4],+a[5],+a[6]);
+    if(!a[7]){
+      const tz=k.match(/TZID="?([^";]+)"?/)?.[1];
+      try{
+        const f=new Intl.DateTimeFormat("en-CA",{timeZone:tz,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
+        const target=ms;
+        for(let i=0;i<3;i++){const p=Object.fromEntries(f.formatToParts(new Date(ms)).map(x=>[x.type,x.value]));ms+=target-Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second);}
+      }catch{return null;}
+    }
+    const p=Object.fromEntries(fmt.formatToParts(new Date(ms)).map(x=>[x.type,x.value]));
+    return {day:p.year+"-"+p.month+"-"+p.day,time:p.hour+":"+p.minute};
+  }
+  for(const line of raw.replace(/\r\n/g,"\n").replace(/\n[ \t]/g,"").split("\n")){
+    if(line==="BEGIN:VEVENT"){e={};continue;}
+    if(line==="END:VEVENT"){
+      if(e && e.STATUS!=="CANCELLED"){
+        if(e.RRULE || e.RDATE)recurring++;
+        else if(e.start){const end=e.end;events.push({day:e.start.day,last:end?(end.all||end.time==="00:00"?dateShift(end.day,-1):end.day):e.start.day,time:e.start.time,title:e.SUMMARY||"Sin título"});}
+      }e=null;continue;
+    }
+    if(!e)continue;
+    const i=line.indexOf(":");if(i<0)continue;
+    const k=line.slice(0,i),v=line.slice(i+1),name=k.split(";")[0];
+    if(name==="DTSTART")e.start=stamp(v,k);
+    else if(name==="DTEND")e.end=stamp(v,k);
+    else if(name==="SUMMARY")e.SUMMARY=v.replace(/\\[nN]/g," ").replace(/\\([,;\\])/g,"$1");
+    else if(["STATUS","RRULE","RDATE"].includes(name))e[name]=v;
+  }
+  return {events,recurring};
+}
 const VIEW = "diario-personal-view";
 const defaults = {
   root: "01_diario",
@@ -745,6 +794,10 @@ class DiaryView extends ItemView {
       tile.createSpan({ text: label });
       tile.setAttribute("aria-label", label + ": " + value);
     }
+    if(this.plugin.agenda.enabled && this.plugin.agenda.today){
+      const agenda=grid.createDiv("dp-tile dp-agenda");
+      this.agendaPanel(agenda,now,now,"Mi agenda de hoy");
+    }
     const journal = grid.createDiv("dp-tile dp-journal");
     journal.createEl("h3", { text: "Lo último de hoy" });
     if (!entries.length)
@@ -814,6 +867,7 @@ class DiaryView extends ItemView {
         else this.homeRangeEnd=d;
         refresh();
       },recorded.has(d)?"dp-recorded":"");
+      b.dataset.agendaDay=d;
       b.setText(String(Number(d.slice(-2))));
       if(d===now)b.setAttribute("aria-current","date");
       b.setAttribute("aria-pressed",String(selected));
@@ -826,9 +880,33 @@ class DiaryView extends ItemView {
     const caption=lo?(lo===hi?labelDate(lo):shortDate(lo)+" – "+shortDate(hi)):fmtDate(this.homeMonth,{month:"long",year:"numeric"});
     p.createEl("h3",{text:caption,cls:"dp-home-range-title"});
     p.createDiv({cls:"dp-muted",text:first&&!last?"Tocá otra fecha para seleccionar un intervalo, o la misma para confirmar.":"Tocá una fecha para seleccionar un día o iniciar un intervalo."});
+    if(this.plugin.agenda.enabled && this.plugin.agenda.calendar){
+      const panel=p.createDiv("dp-agenda");
+      this.agendaPanel(panel,lo||this.homeMonth,hi||dateShift(end,-1),"Google Calendar",grid);
+    }
     const rows=this.rows.filter(r=>r.date && (lo?r.date>=lo && r.date<=hi:r.date>=this.homeMonth && r.date<end)).sort((a,b)=>b.date.localeCompare(a.date));
     if(!rows.length)p.createEl("p",{cls:"dp-muted",text:"No hay anotaciones en este período."});
     else this.cards(p,rows);
+  }
+  agendaPanel(panel,from,to,title,grid){
+    const plugin=this.plugin;
+    const draw=async(force=false)=>{
+      panel.empty();panel.createEl("h3",{text:title});
+      action(panel,"Actualizar","refresh-cw",()=>draw(true),"dp-link");
+      const content=panel.createDiv({cls:"dp-muted",text:"Consultando calendario…"});
+      try{
+        const data=await plugin.loadAgenda(force);
+        if(!panel.isConnected || !content.isConnected || !plugin.agenda.enabled)return;
+        content.empty();
+        const events=data.events.filter(e=>e.day<=to && (e.last>=from || e.day>=from)).sort((a,b)=>(a.day+a.time).localeCompare(b.day+b.time));
+        if(grid)for(const b of grid.querySelectorAll("[data-agenda-day]")){
+          const d=b.dataset.agendaDay;b.toggleClass("dp-agenda-day",data.events.some(e=>e.day<=d && (e.last>=d || e.day===d)));
+        }
+        if(!events.length)content.createDiv({text:"Sin eventos individuales en este período."});
+        for(const e of events){const row=content.createDiv("dp-agenda-event");row.createSpan({text:(from!==to?shortDate(e.day)+" · ":"")+(e.time||"Todo el día"),cls:"dp-agenda-time"});row.createDiv({text:e.title});}
+        if(data.recurring)content.createDiv({text:"Prueba: las series recurrentes todavía no se expanden."});
+      }catch{if(content.isConnected)content.setText("No se pudo consultar el calendario. Revisá la conexión y la configuración.");}
+    };draw();
   }
   async openHealthDashboard() {
     if(!this.leaveDraft() || this.openingHealth)return;
@@ -1754,6 +1832,15 @@ class DiarySettings extends PluginSettingTab {
   }
   display() {
     this.containerEl.empty();
+    const plugin=this.plugin,a=plugin.agenda;
+    new Setting(this.containerEl).setName("Google Calendar").setDesc("Solo este dispositivo · acceso de lectura").addToggle(t=>t.setValue(a.enabled).onChange(v=>{plugin.setAgenda({enabled:v});this.display();}));
+    if(a.enabled){
+      new Setting(this.containerEl).setName("Dirección secreta iCal").setDesc("No se guarda en la bóveda.").addText(t=>{
+        t.inputEl.type="password";t.setValue(a.url||"").onChange(v=>plugin.setAgenda({url:v.trim()},false));
+      }).addButton(b=>b.setButtonText("X").onClick(()=>{plugin.setAgenda({url:""});this.display();}));
+      new Setting(this.containerEl).setName("Probar conexión").addButton(b=>b.setButtonText("Probar").onClick(async()=>{try{const d=await plugin.loadAgenda(true);new Notice("Conexión correcta: "+d.events.length+" eventos individuales.");}catch{new Notice("No se pudo conectar. Revisá la dirección secreta.");}}));
+      for(const [key,label] of [["today","Mostrar agenda de hoy"],["calendar","Mostrar eventos en el calendario"]])new Setting(this.containerEl).setName(label).addToggle(t=>t.setValue(a[key]).onChange(v=>plugin.setAgenda({[key]:v})));
+    }
     new Setting(this.containerEl).setName(
       "Diario Personal · v" + this.plugin.manifest.version,
     );
@@ -1771,7 +1858,30 @@ class DiarySettings extends PluginSettingTab {
   }
 }
 module.exports = class DiarioPersonal extends Plugin {
+  agendaKey(){return "dp-agenda-local:"+this.app.vault.getName();}
+  setAgenda(patch,redraw=true){
+    Object.assign(this.agenda,patch);this.agendaCache=null;this.agendaGeneration++;
+    try{window.localStorage.setItem(this.agendaKey(),JSON.stringify(this.agenda));}catch{new Notice("No se pudo guardar la configuración local.");}
+    if(redraw)for(const leaf of this.app.workspace.getLeavesOfType(VIEW)){const v=leaf.view;if(v.section==="Hoy" && !v.dirty && !v.saving && !v.main?.querySelector(".dp-writing"))v.render();}
+  }
+  async loadAgenda(force=false){
+    if(!this.agenda.enabled)throw Error("Desactivado");
+    const url=dpIcalUrl(this.agenda.url||""),generation=this.agendaGeneration;
+    if(!force && this.agendaCache && Date.now()-this.agendaCache.at<300000)return this.agendaCache.data;
+    if(!force && this.agendaPending?.generation===generation)return this.agendaPending.promise;
+    const promise=(async()=>{
+      const response=await requestUrl({url,method:"GET",throw:false});
+      if(response.status!==200 || response.text.length>15000000)throw Error("Respuesta inválida");
+      const data=dpIcalParse(response.text);
+      if(generation!==this.agendaGeneration || !this.agenda.enabled)throw Error("Configuración modificada");
+      this.agendaCache={at:Date.now(),data};return data;
+    })();
+    this.agendaPending={generation,promise};
+    try{return await promise;}finally{if(this.agendaPending?.promise===promise)this.agendaPending=null;}
+  }
   async onload() {
+    this.agenda={enabled:false,url:"",today:true,calendar:true};this.agendaGeneration=0;
+    try{Object.assign(this.agenda,JSON.parse(window.localStorage.getItem(this.agendaKey())||"{}"));}catch{}
     this.settings = { ...defaults, ...(await this.loadData()) };
     this.registerView(VIEW, (leaf) => new DiaryView(leaf, this));
     this.addRibbonIcon("book-open", "Diario Personal", () => this.openDiary());
