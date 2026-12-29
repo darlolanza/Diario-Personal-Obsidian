@@ -973,3 +973,8 @@
 .dp-root .dp-legend-diary{color:#ff5500;}
 .dp-root .dp-legend-agenda{color:#83aff0;}
 .dp-root .dp-legend-today{color:var(--text-normal);}
+
+.dp-root button.dp-agenda-open{display:flex;width:100%;height:auto;min-height:44px;align-items:center;justify-content:space-between;text-align:left;white-space:normal;background:transparent;box-shadow:none;border:0;border-bottom:1px solid var(--background-modifier-border);padding:8px 0;gap:10px;}
+.dp-root .dp-agenda-info{flex:1;min-width:0;overflow-wrap:anywhere;}
+.dp-root .dp-agenda-external{color:#83aff0;flex-shrink:0;}
+.dp-root .dp-agenda-web{font-size:.8em;}

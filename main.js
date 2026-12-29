@@ -13,6 +13,7 @@ const {
   Component,
   stringifyYaml,
   requestUrl,
+  Platform,
 } = require("obsidian");
 // Experimental iCal reader: individual events only; no recurrence expansion.
 function dpIcalUrl(s) {
@@ -893,6 +894,15 @@ class DiaryView extends ItemView {
     if(!rows.length)p.createEl("p",{cls:"dp-muted",text:"Sin anotaciones."});
     else this.cards(p,rows);
   }
+  openAgendaDate(day,webOnly=false){
+    if(!validDate(day))return;
+    const web="https://calendar.google.com/calendar/u/0/r/day/"+day.replace(/-/g,"/");
+    if(Platform.isAndroid && !webOnly){
+      const ms=Date.parse(day+"T12:00:00-03:00");
+      const intent="intent://com.android.calendar/time/"+ms+"#Intent;scheme=content;action=android.intent.action.VIEW;S.browser_fallback_url="+encodeURIComponent(web)+";end";
+      try{window.open(intent,"_blank");}catch{window.open(web,"_blank");}
+    }else window.open(web,"_blank");
+  }
   agendaPanel(panel,from,to,title,grid){
     const plugin=this.plugin;
     const draw=async(force=false)=>{
@@ -908,7 +918,16 @@ class DiaryView extends ItemView {
           const d=b.dataset.agendaDay;b.toggleClass("dp-agenda-day",data.events.some(e=>e.day<=d && (e.last>=d || e.day===d)));
         }
         if(!events.length)content.createDiv({text:"Sin eventos individuales."});
-        for(const e of events){const row=content.createDiv("dp-agenda-event");row.createSpan({text:(from!==to?shortDate(e.day)+" · ":"")+(e.time||"Todo el día"),cls:"dp-agenda-time"});row.createDiv({text:e.title});}
+        for(const e of events){
+          const day=e.day<from?from:e.day;
+          const row=content.createEl("button",{cls:"dp-agenda-event dp-agenda-open",attr:{"aria-label":"Abrir calendario: "+e.title}});
+          const info=row.createDiv("dp-agenda-info");
+          info.createSpan({text:(from!==to?shortDate(day)+" · ":"")+(e.time||"Todo el día"),cls:"dp-agenda-time"});
+          info.createDiv({text:e.title});
+          setIcon(row.createSpan({cls:"dp-agenda-external"}),"external-link");
+          row.onclick=()=>this.openAgendaDate(day);
+          if(Platform.isAndroid)action(content,"Abrir en Google Calendar",null,()=>this.openAgendaDate(day,true),"dp-link dp-agenda-web");
+        }
         
       }catch{if(content.isConnected)content.setText("No se pudo consultar el calendario. Revisá la conexión y la configuración.");}
     };draw();
