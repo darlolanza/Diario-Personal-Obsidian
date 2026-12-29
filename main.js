@@ -781,16 +781,54 @@ class DiaryView extends ItemView {
       p.createEl("h3", { text: "Un día como hoy" });
       this.cards(p, memories);
     }
-    const recent = this.rows
-      .filter((r) => r.date < now && !memories.includes(r))
-      .slice(0, 7);
-    if (recent.length) {
-      const p = grid.createDiv("dp-tile dp-recent");
-      const head = p.createDiv("dp-row");
-      head.createEl("h3", { text: "Días anteriores" });
-      action(head, "Ver todos", null, () => this.go("Historial"), "dp-link");
-      this.cards(p, recent);
+    const recent = grid.createDiv("dp-tile dp-recent");
+    this.homeCalendar(recent);
+  }
+  homeCalendar(p) {
+    p.empty();
+    const now = today();
+    this.homeMonth ||= now.slice(0,7)+"-01";
+    const head = p.createDiv("dp-row");
+    head.createEl("h3",{text:"Días anteriores"});
+    action(head,"Ver todos",null,()=>this.go("Historial"),"dp-link");
+    const header = p.createDiv("dp-month");
+    const refresh = () => this.homeCalendar(p);
+    const shift = n => {this.homeMonth=monthShift(this.homeMonth,n);refresh();};
+    button(header,"Mes anterior","chevron-left",()=>shift(-1));
+    header.createEl("strong",{text:fmtDate(this.homeMonth,{month:"long",year:"numeric"})});
+    button(header,"Mes siguiente","chevron-right",()=>shift(1));
+    const grid=p.createDiv("dp-calendar dp-home-calendar");
+    for(const x of ["L","M","X","J","V","S","D"])grid.createDiv({text:x,cls:"dp-muted"});
+    const start=new Date(this.homeMonth+"T00:00:00Z");
+    for(let i=0;i<(start.getUTCDay()+6)%7;i++)grid.createDiv();
+    const recorded=new Set(this.rows.map(r=>r.date));
+    const end=monthShift(this.homeMonth,1);
+    const first=this.homeRangeStart;
+    const last=this.homeRangeEnd;
+    const lo=first && last && last<first?last:first;
+    const hi=first && last && last>first?last:first;
+    for(let d=this.homeMonth;d<end;d=dateShift(d,1)){
+      const selected=!!lo && d>=lo && d<=hi;
+      const b=button(grid,labelDate(d)+(recorded.has(d)?", con texto":""),null,()=>{
+        if(!this.homeRangeStart || this.homeRangeEnd){this.homeRangeStart=d;this.homeRangeEnd=null;}
+        else this.homeRangeEnd=d;
+        refresh();
+      },recorded.has(d)?"dp-recorded":"");
+      b.setText(String(Number(d.slice(-2))));
+      if(d===now)b.setAttribute("aria-current","date");
+      b.setAttribute("aria-pressed",String(selected));
+      if(selected && d!==lo && d!==hi)b.addClass("dp-range-middle");
     }
+    const footer=p.createDiv("dp-row dp-home-calendar-footer");
+    footer.createSpan({cls:"dp-muted",text:"━ Con texto"});
+    action(footer,"Limpiar",null,()=>{this.homeRangeStart=null;this.homeRangeEnd=null;refresh();},"dp-link");
+    action(footer,"Ir a hoy",null,()=>{this.homeMonth=now.slice(0,7)+"-01";this.homeRangeStart=null;this.homeRangeEnd=null;refresh();},"dp-link");
+    const caption=lo?(lo===hi?labelDate(lo):shortDate(lo)+" – "+shortDate(hi)):fmtDate(this.homeMonth,{month:"long",year:"numeric"});
+    p.createEl("h3",{text:caption,cls:"dp-home-range-title"});
+    p.createDiv({cls:"dp-muted",text:first&&!last?"Tocá otra fecha para seleccionar un intervalo, o la misma para confirmar.":"Tocá una fecha para seleccionar un día o iniciar un intervalo."});
+    const rows=this.rows.filter(r=>r.date && (lo?r.date>=lo && r.date<=hi:r.date>=this.homeMonth && r.date<end)).sort((a,b)=>b.date.localeCompare(a.date));
+    if(!rows.length)p.createEl("p",{cls:"dp-muted",text:"No hay anotaciones en este período."});
+    else this.cards(p,rows);
   }
   async openHealthDashboard() {
     if(!this.leaveDraft() || this.openingHealth)return;
