@@ -517,6 +517,10 @@ class DiaryView extends ItemView {
   }
   async onOpen() {
     const changed = (f, old) => {
+      if ([f.path, old].some(p => typeof p === "string" && p.startsWith("07_tareas/"))) {
+        const panel = this.contentEl.querySelector(".dp-tasks");
+        if (panel && !this.dirty && !this.saving) this.tasksPanel(panel, today());
+      }
       const root = this.plugin.folder() + "/";
       if ([f.path, old].some(p => typeof p === "string" && (p.startsWith(root) || p.startsWith("01_diario/")))) this.invalidate();
     };
@@ -802,6 +806,7 @@ class DiaryView extends ItemView {
       const agenda=grid.createDiv("dp-tile dp-agenda");
       this.agendaPanel(agenda,now,now,"Mi agenda de hoy");
     }
+    this.tasksPanel(grid.createDiv("dp-tile dp-tasks"), now);
     const journal = grid.createDiv("dp-tile dp-journal");
     journal.createEl("h3", { text: "Lo último de hoy" });
     if (!entries.length)
@@ -840,6 +845,38 @@ class DiaryView extends ItemView {
     }
     const recent = grid.createDiv("dp-tile dp-recent");
     this.homeCalendar(recent);
+  }
+  tasksPanel(panel, now) {
+    panel.empty();
+    panel.createEl("h3", { text: "Mis tareas" });
+    const counts = { today: 0, overdue: 0, pending: 0 };
+    for (const file of this.app.vault.getMarkdownFiles()) {
+      if (!file.path.startsWith("07_tareas/")) continue;
+      const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+      if (!fm) continue;
+      const tags = Array.isArray(fm.tags) ? fm.tags : String(fm.tags || "").split(/[ ,]+/);
+      if (!tags.some(t => String(t).replace(/^#/, "") === "task")) continue;
+      if (["done", "completed", "cancelled", "canceled"].includes(String(fm.status || "").toLowerCase())) continue;
+      counts.pending++;
+      const due = String(fm.due || "").slice(0, 10);
+      if (!validDate(due)) continue;
+      if (due === now) counts.today++;
+      else if (due < now) counts.overdue++;
+    }
+    const stats = panel.createDiv("dp-task-stats");
+    for (const [label, count] of [["Hoy", counts.today], ["Vencidas", counts.overdue], ["Pendientes", counts.pending]]) {
+      const item = stats.createDiv();
+      item.createEl("strong", { text: String(count) });
+      item.createSpan({ text: label });
+    }
+    action(panel, "Abrir gestor de tareas", "list-checks", async () => {
+      const file = this.app.vault.getAbstractFileByPath("TaskNotes/Views/tasks-default.base");
+      if (!(file instanceof TFile)) {
+        new Notice("No se encontró la vista de TaskNotes.");
+        return;
+      }
+      await this.app.workspace.getLeaf(true).openFile(file);
+    }, "dp-link");
   }
   homeCalendar(p) {
     p.empty();
